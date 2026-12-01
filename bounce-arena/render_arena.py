@@ -7,7 +7,7 @@ from arena import simulate, ROSTER, SIZE, R, HZ
 W,H=720,1280; X,Y=60,310; FPS=60; INTRO=90; OUTRO=150
 FONT='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 f18,f24,f30,f42,f56=[ImageFont.truetype(FONT,n) for n in (18,24,30,42,56)]
-SOUNDS={'bounce':(270,120,.08,.22,.08),'impact':(150,48,.18,.5,.25),'latch':(520,110,.25,.4,.1),'poison':(770,170,.3,.42,.5),'release':(240,500,.12,.25,0),'blade':(980,360,.18,.5,.5),'cut':(1100,800,.09,.3,.6),'wave':(150,290,.22,.23,.08),'shock':(310,65,.25,.6,.18),'clash':(180,70,.19,.48,.4)}
+SOUNDS={'bounce':(270,120,.08,.22,.08),'impact':(150,48,.18,.5,.25),'latch':(520,110,.25,.4,.1),'poison':(770,170,.3,.42,.5),'release':(240,500,.12,.25,0),'blade':(980,360,.18,.5,.5),'cut':(1100,800,.09,.3,.6),'wave':(150,290,.22,.23,.08),'shock':(310,65,.25,.6,.18),'clash':(180,70,.19,.48,.4),'shatter':(840,250,.15,.34,.72)}
 def audio(r,path,nframes):
     sr=48000;a=np.zeros((nframes*800,2),np.float32);rng=np.random.default_rng(r['seed'])
     for st,kind,side,x,y,amount in r['events']:
@@ -30,7 +30,7 @@ def render(seed,roles,out):
     board=Image.new('RGB',(SIZE,SIZE),(21,26,40));g=ImageDraw.Draw(board)
     for q in range(50,SIZE,50):g.line((q,0,q,SIZE),fill=(27,33,48));g.line((0,q,SIZE,q),fill=(27,33,48))
     history=[deque(maxlen=16),deque(maxlen=16)];recent=deque();ei=0
-    cues={'blade':'BLADE HIT','cut':'THORN CUT','shock':'SHOCKWAVE HIT','poison':'POISONED','latch':'LIFE DRAIN','clash':'DRAIN CLASH'}
+    cues={'blade':'BLADE HIT','cut':'THORN CUT','shock':'SHOCKWAVE HIT','poison':'POISONED','latch':'LIFE DRAIN','clash':'DRAIN CLASH','shatter':'THORNS SHATTERED'}
     def frame(state,phase):
         nonlocal ei
         step,p,hp,hazards,latch,poison,angles=state;t=step/HZ;im=base.copy();d=ImageDraw.Draw(im);arena=board.copy();g=ImageDraw.Draw(arena)
