@@ -29,7 +29,7 @@ def plan(roles,start,count=100,styles=PROFILES):
         else:raise RuntimeError(f'no qualified {style} battle in round {i+1}; choose a new independent window')
         before=scores.copy();scores[roles.index(c['winner'])]+=1
         after=scores.copy();rounds.append(dict(c,round=i+1,score_before=before,score_after=after,seed_window=[lo,lo+count-1],attempts=seed-lo+1))
-    return dict(format='curated three-fight rivalry',selection_policy='First genuine fight meeting each story and duration gate, no desired winner filter. Curated outcomes are not unbiased competitive samples.',roles=list(roles),rounds=rounds,score=scores,winner=roles[int(scores[1]>scores[0])],presentation='vivid')
+    return dict(format='curated three-fight rivalry',selection_policy='First genuine fight meeting each story and duration gate, no desired winner filter. Curated outcomes are not unbiased competitive samples.',roles=list(roles),rounds=rounds,score=scores,winner=roles[int(scores[1]>scores[0])],presentation='vivid',sound_design='tactile-v1')
 
 def build(out,roles,start,count=100,styles=PROFILES,quality='production'):
     out=pathlib.Path(out)
