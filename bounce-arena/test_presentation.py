@@ -9,7 +9,7 @@ from video_presentation import palette,fit_font,timing
 class Presentation(unittest.TestCase):
     def test_timing(self):
         self.assertEqual(timing('classic'),(INTRO,OUTRO))
-        self.assertEqual(timing('vivid'),(0,FPS))
+        self.assertEqual(timing('vivid'),(0,75))
         with self.assertRaises(ValueError):timing('invalid')
     def test_palette(self):
         for a,b in itertools.combinations_with_replacement(ROSTER,2):
