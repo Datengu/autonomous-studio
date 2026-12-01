@@ -32,7 +32,7 @@ def batch(out,roles,start,count,top,*,size=500,radius=42.5,thorn_rules=PRODUCTIO
         assert r['winner']==choice['winner_side'] and abs(r['hp'][r['winner']]-choice['remaining_hp'])<1e-8
         name=f'{roles[0].lower()}-{roles[1].lower()}-{seed}.mp4';path=out/name
         render(seed,roles,str(path),size,radius,thorn_rules=thorn_rules,anti_stagnation=anti_stagnation,display=display,left=left,quality=quality,balance=balance,motion=motion,presentation=presentation);technical=verify_video(path,(len(r['frames'])+intro_frames+outro_frames)/FPS,quality)
-        entry=dict(presentation=presentation,source_fingerprint=fingerprint(),quality=quality,selection=choice,video=name,technical=technical,layout=dict(display=display,left=(720-display)//2 if left is None else left))
+        entry=dict(sound_design="tactile-v1" if presentation=="vivid" else "classic",presentation=presentation,source_fingerprint=fingerprint(),quality=quality,selection=choice,video=name,technical=technical,layout=dict(display=display,left=(720-display)//2 if left is None else left))
         if mock:
             mockpath=out/f"{path.stem}-mock.mp4";preview(path,mockpath);entry["mock_preview"]=dict(video=mockpath.name,technical=verify_video(mockpath,(len(r["frames"])+intro_frames+outro_frames)/FPS,quality))
         manifest.append(entry)
