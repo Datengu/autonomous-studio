@@ -2,6 +2,7 @@
 import math
 import random
 from dataclasses import dataclass, field
+from thorns import LEGACY, ThornRules, triangle, touches
 SIZE=600; R=25; HZ=120; DT=1/HZ; MAX_TIME=75
 ROSTER={
     'Leech': {'color':(255,79,130),'ability':'Latch & drain'},
@@ -29,6 +30,7 @@ class Arena:
     roles:tuple
     size:float=SIZE
     radius:float=R
+    thorn_rules:ThornRules=LEGACY
     fighters:list=field(init=False)
     hazards:list=field(default_factory=list)
     events:list=field(default_factory=list)
@@ -50,8 +52,10 @@ class Arena:
         return actual
     def wall(self,i,axis,wall):
         f=self.fighters[i];f.charge=min(5,f.charge+.5+abs(f.v[axis])/SPEED);p=f.p.copy();p[axis]=wall;self.emit('bounce',i,p)
-        if f.role=='Venom' and all(h['owner']!=i or h['kind']!='thorn' or math.dist(p,h['p'])>48 for h in self.hazards):
-            self.hazards.append(dict(kind='thorn',owner=i,p=p,axis=axis,born=self.step,expiry=self.step+12*HZ,hit=False));self.emit('thorn',i,p)
+        if f.role=='Venom' and all(h['owner']!=i or h['kind']!='thorn' or math.dist(p,h['p'])>self.thorn_rules.spacing or self.thorn_rules.spacing==0 for h in self.hazards):
+            rules=self.thorn_rules
+            expiry=MAX_TIME*HZ+1 if rules.lifetime is None else self.step+round(rules.lifetime*HZ)
+            self.hazards.append(dict(kind='thorn',owner=i,p=p,axis=axis,born=self.step,expiry=expiry,hit=False,vertices=triangle(p,axis,rules.length,rules.half_width)));self.emit('thorn',i,p)
         elif f.role=='Pulse':
             self.hazards.append(dict(kind='wave',owner=i,p=p,axis=axis,born=self.step,expiry=self.step+round(220/330*HZ),hit=False));self.emit('wave',i,p)
     def separate(self):
@@ -67,7 +71,7 @@ class Arena:
         fs=self.fighters
         for i,f in enumerate(fs):
             f.cooldown=max(0,f.cooldown-DT);f.hazard_cd=max(0,f.hazard_cd-DT);f.angle=(f.angle+3.8*DT)%math.tau
-            if f.poison>0:self.hurt(i,7*min(DT,f.poison),1-i);f.poison=max(0,f.poison-DT)
+            if f.poison>0:self.hurt(i,self.thorn_rules.poison_rate*min(DT,f.poison),1-i);f.poison=max(0,f.poison-DT)
         if min(f.hp for f in fs)<=0:self.finished=True;return
         self.hazards=[h for h in self.hazards if h['expiry']>self.step]
         if self.latch:
@@ -126,7 +130,7 @@ class Arena:
                 blades=[[f.p[0]+(self.radius+31)*math.cos(f.angle+k),f.p[1]+(self.radius+31)*math.sin(f.angle+k)] for k in (0,math.pi)]
                 kept=[]
                 for h in self.hazards:
-                    if h['kind']=='thorn' and h['owner']!=i and any(math.dist(b,h['p'])<=28 for b in blades):self.emit('cut',i,h['p'])
+                    if h['kind']=='thorn' and h['owner']!=i and any((math.dist(b,h['p'])<=28 if self.thorn_rules.shape=='legacy' else touches(b,9,h,self.thorn_rules)) for b in blades):self.emit('cut',i,h['p'])
                     else:kept.append(h)
                 self.hazards=kept
         # A strong shockwave can also clear nearby opposing thorns as its front passes.
@@ -144,8 +148,9 @@ class Arena:
         self.hazards=kept
         for h in self.hazards:
             owner=h['owner'];target=1-owner;g=fs[target];dist=math.dist(h['p'],g.p)
-            if h['kind']=='thorn' and g.hazard_cd<=0 and dist<self.radius+23:
-                self.hurt(target,6,owner,'poison');g.poison=2.;g.hazard_cd=.8
+            if h['kind']=='thorn' and g.hazard_cd<=0 and touches(g.p,self.radius,h,self.thorn_rules):
+                rules=self.thorn_rules
+                self.hurt(target,rules.direct,owner,'poison');g.poison=rules.poison_seconds;g.hazard_cd=rules.hit_cooldown
             elif h['kind']=='wave' and not h['hit']:
                 radius=(self.step-h['born'])*DT*330
                 if abs(dist-radius)<=self.radius+4:
@@ -158,8 +163,8 @@ class Arena:
     def snapshot(self):
         return (self.step,tuple(tuple(f.p) for f in self.fighters),tuple(f.hp for f in self.fighters),tuple((h['kind'],h['owner'],tuple(h['p']),h['axis'],h['born'],h['expiry']) for h in self.hazards),self.latch,tuple(f.poison for f in self.fighters),tuple(f.angle for f in self.fighters))
 
-def simulate(seed,roles=('Leech','Venom'),capture=False,*,size=SIZE,radius=R):
-    a=Arena(seed,tuple(roles),size,radius);frames=[]
+def simulate(seed,roles=('Leech','Venom'),capture=False,*,size=SIZE,radius=R,thorn_rules=LEGACY):
+    a=Arena(seed,tuple(roles),size,radius,thorn_rules);frames=[]
     for step in range(MAX_TIME*HZ):
         a.step=step;a.advance()
         if capture and (step%2==0 or a.finished):frames.append(a.snapshot())
