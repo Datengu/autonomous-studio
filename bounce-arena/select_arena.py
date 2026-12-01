@@ -6,7 +6,7 @@ from arena import simulate, ROSTER, MAX_TIME
 from dataclasses import asdict
 from motion_quality import metrics
 from thorns import LEGACY, PRODUCTION
-from balance import BALANCES,V8
+from balance import BALANCES,V12
 
 STYLES=('classic','comeback','nail-biter','demolition','back-and-forth')
 
@@ -35,7 +35,7 @@ def story_score(style,hp,deficit,features,ability_count,duration):
     else:return None
     return value+min(ability_count,20)*.025-abs(duration-25)/70
 
-def candidate(seed, roles, *, size=500, radius=42.5, thorn_rules=PRODUCTION,anti_stagnation=True,balance=V8,motion=CORRECTED,max_combat_gap=8.,max_opening=5.,style="classic"):
+def candidate(seed, roles, *, size=500, radius=42.5, thorn_rules=PRODUCTION,anti_stagnation=True,balance=V12,motion=CORRECTED,max_combat_gap=8.,max_opening=5.,style="classic"):
     if style not in STYLES:raise ValueError('invalid video style')
     if style!='classic':
         max_combat_gap=min(max_combat_gap,6.);max_opening=min(max_opening,3.5)
@@ -63,13 +63,13 @@ def candidate(seed, roles, *, size=500, radius=42.5, thorn_rules=PRODUCTION,anti
     if features is not None:result.update(style=style,story=features)
     return result
 
-def rank(roles,start=0,count=100,*,size=500,radius=42.5,thorn_rules=PRODUCTION,anti_stagnation=True,balance=V8,motion=CORRECTED,max_combat_gap=8.,max_opening=5.,style="classic"):
+def rank(roles,start=0,count=100,*,size=500,radius=42.5,thorn_rules=PRODUCTION,anti_stagnation=True,balance=V12,motion=CORRECTED,max_combat_gap=8.,max_opening=5.,style="classic"):
     if len(roles)!=2 or any(r not in ROSTER for r in roles):raise ValueError('Invalid fighters')
     if not isinstance(start,int) or start<0 or not isinstance(count,int) or not 1<=count<=1000:raise ValueError('Invalid range')
     results=[candidate(s,roles,size=size,radius=radius,thorn_rules=thorn_rules,anti_stagnation=anti_stagnation,balance=balance,motion=motion,max_combat_gap=max_combat_gap,max_opening=max_opening,style=style) for s in range(start,start+count)]
     return sorted((r for r in results if r),key=lambda r:(-r['score'],r['seed']))
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('first',choices=ROSTER);p.add_argument('second',choices=ROSTER);p.add_argument('--start',type=int,default=100);p.add_argument('--count',type=int,default=100);p.add_argument('--top',type=int,default=5);p.add_argument('--size',type=float,default=500);p.add_argument('--radius',type=float,default=42.5);p.add_argument('--legacy',action='store_true');p.add_argument('--original-motion',action='store_true');p.add_argument('--balance',choices=BALANCES,default='v8');p.add_argument('--motion',choices=MOTIONS,default=CORRECTED);p.add_argument('--style',choices=STYLES,default='classic');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('first',choices=ROSTER);p.add_argument('second',choices=ROSTER);p.add_argument('--start',type=int,default=100);p.add_argument('--count',type=int,default=100);p.add_argument('--top',type=int,default=5);p.add_argument('--size',type=float,default=500);p.add_argument('--radius',type=float,default=42.5);p.add_argument('--legacy',action='store_true');p.add_argument('--original-motion',action='store_true');p.add_argument('--balance',choices=BALANCES,default='v12');p.add_argument('--motion',choices=MOTIONS,default=CORRECTED);p.add_argument('--style',choices=STYLES,default='classic');a=p.parse_args()
     if not 1<=a.top<=20:p.error('top must be 1–20')
     print(json.dumps(rank((a.first,a.second),a.start,a.count,size=a.size,radius=a.radius,thorn_rules=LEGACY if a.legacy else PRODUCTION,anti_stagnation=not a.original_motion,balance=BALANCES[a.balance],motion=a.motion,style=a.style)[:a.top],indent=2))
