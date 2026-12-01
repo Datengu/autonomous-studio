@@ -2,11 +2,11 @@
 import itertools,math,unittest
 from concurrent.futures import ProcessPoolExecutor
 from arena import ROSTER,simulate
-from balance import V8
+from balance import V12
 from contact import CORRECTED
 from thorns import PRODUCTION
 from final_roster import ROSTER as NEW,endpoint
-KW=dict(size=500,radius=42.5,balance=V8,motion=CORRECTED,thorn_rules=PRODUCTION)
+KW=dict(size=500,radius=42.5,balance=V12,motion=CORRECTED,thorn_rules=PRODUCTION)
 
 def check(job):
     pair,seed=job;r=simulate(seed,pair,True,**KW)
