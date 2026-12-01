@@ -1,0 +1,145 @@
+"""Expandable deterministic spectator arena, fixed 120 Hz timestep."""
+import math
+import random
+from dataclasses import dataclass, field
+SIZE=600; R=25; HZ=120; DT=1/HZ; MAX_TIME=75
+ROSTER={
+    'Leech': {'color':(255,79,130),'ability':'Latch & drain'},
+    'Venom': {'color':(165,238,80),'ability':'Poison thorns'},
+    'Orbit': {'color':(169,132,255),'ability':'Rotating blades'},
+    'Pulse': {'color':(65,196,255),'ability':'Wall shockwaves'},
+}
+SPEED=310
+@dataclass
+class Fighter:
+    role:str
+    p:list
+    v:list
+    hp:float=100.
+    poison:float=0.
+    cooldown:float=0.
+    hazard_cd:float=0.
+    angle:float=0.
+    damage:float=0.
+    charge:float=0.
+
+@dataclass
+class Arena:
+    seed:int
+    roles:tuple
+    fighters:list=field(init=False)
+    hazards:list=field(default_factory=list)
+    events:list=field(default_factory=list)
+    step:int=0
+    latch:tuple|None=None
+    finished:bool=False
+    def __post_init__(self):
+        if len(self.roles)!=2 or any(r not in ROSTER for r in self.roles):raise ValueError('Invalid fighters')
+        rng=random.Random(self.seed)
+        angles=[rng.uniform(-math.pi/3,math.pi/3),rng.uniform(2*math.pi/3,4*math.pi/3)]
+        self.fighters=[Fighter(role,list(p),[SPEED*math.cos(a),SPEED*math.sin(a)],angle=rng.uniform(0,math.tau)) for role,p,a in zip(self.roles,((140.,170.),(460.,430.)),angles)]
+    def emit(self,kind,side,p,amount=0):
+        self.events.append((self.step,kind,side,round(p[0],3),round(p[1],3),round(amount,4)))
+    def hurt(self,target,amount,owner,kind=None):
+        f=self.fighters[target]; actual=min(f.hp,amount);f.hp-=actual
+        if owner is not None:self.fighters[owner].damage+=actual
+        if kind:self.emit(kind,owner if owner is not None else target,f.p,actual)
+        return actual
+    def wall(self,i,axis,wall):
+        f=self.fighters[i];f.charge=min(5,f.charge+.5+abs(f.v[axis])/SPEED);p=f.p.copy();p[axis]=wall;self.emit('bounce',i,p)
+        if f.role=='Venom' and all(h['owner']!=i or h['kind']!='thorn' or math.dist(p,h['p'])>48 for h in self.hazards):
+            self.hazards.append(dict(kind='thorn',owner=i,p=p,axis=axis,born=self.step,expiry=self.step+12*HZ,hit=False));self.emit('thorn',i,p)
+        elif f.role=='Pulse':
+            self.hazards.append(dict(kind='wave',owner=i,p=p,axis=axis,born=self.step,expiry=self.step+round(220/330*HZ),hit=False));self.emit('wave',i,p)
+    def separate(self):
+        a,b=self.fighters;dx=b.p[0]-a.p[0];dy=b.p[1]-a.p[1];d=math.hypot(dx,dy)
+        n=(dx/d,dy/d) if d>1e-9 else (1.,0.)
+        if d<2*R:
+            for j in range(2):
+                a.p[j]-=n[j]*(2*R-d)/2;b.p[j]+=n[j]*(2*R-d)/2
+                shift=max(0,R-min(a.p[j],b.p[j]))-max(0,max(a.p[j],b.p[j])-(SIZE-R))
+                a.p[j]+=shift;b.p[j]+=shift
+        return n,d
+    def advance(self):
+        fs=self.fighters
+        for i,f in enumerate(fs):
+            f.cooldown=max(0,f.cooldown-DT);f.hazard_cd=max(0,f.hazard_cd-DT);f.angle=(f.angle+3.8*DT)%math.tau
+            if f.poison>0:self.hurt(i,7*min(DT,f.poison),1-i);f.poison=max(0,f.poison-DT)
+        if min(f.hp for f in fs)<=0:self.finished=True;return
+        self.hazards=[h for h in self.hazards if h['expiry']>self.step]
+        if self.latch:
+            owner,ticks=self.latch;f=fs[owner];g=fs[1-owner]
+            actual=self.hurt(1-owner,21*DT,owner);f.hp=min(100,f.hp+actual*.28)
+            for x in fs:
+                for j in range(2):x.p[j]+=f.v[j]*DT
+            for j in range(2):
+                shift=max(0,R-min(x.p[j] for x in fs))-max(0,max(x.p[j] for x in fs)-(SIZE-R))
+                if shift:
+                    for x in fs:x.p[j]+=shift
+                    f.v[j]*=-1
+            if ticks<=1:
+                n,_=self.separate()
+                for i,x in enumerate(fs):x.v=[z*SPEED*(1 if i else -1) for z in n]
+                f.cooldown=1.;self.latch=None;self.emit('release',owner,f.p)
+            else:self.latch=(owner,ticks-1)
+        else:
+            for i,f in enumerate(fs):
+                for j in range(2):
+                    f.p[j]+=f.v[j]*DT
+                    if f.p[j]<R or f.p[j]>SIZE-R:
+                        wall=0 if f.p[j]<R else SIZE;f.p[j]=2*(R if wall==0 else SIZE-R)-f.p[j];f.v[j]*=-1;self.wall(i,j,wall)
+            n,d=self.separate()
+            if d<2*R:
+                rel=sum((fs[0].v[j]-fs[1].v[j])*n[j] for j in range(2))
+                if rel>0:
+                    approach=[max(0,sum(f.v[j]*n[j]*(1 if i==0 else -1) for j in range(2))/SPEED) for i,f in enumerate(fs)]
+                    for j in range(2):fs[0].v[j]-=rel*n[j];fs[1].v[j]+=rel*n[j]
+                    for f in fs:
+                        m=math.hypot(*f.v);f.v=[z*SPEED/m for z in f.v] if m>1e-9 else [SPEED,0.]
+                    self.emit('impact',0,[(fs[0].p[j]+fs[1].p[j])/2 for j in range(2)])
+                    eligible=[i for i,f in enumerate(fs) if f.role=='Leech' and f.cooldown<=0]
+                    if len(eligible)==2:
+                        # A mirror collision drains both; neither side receives priority.
+                        for i in eligible:
+                            self.hurt(1-i,9+3*fs[i].charge+8*approach[i],i,'clash');fs[i].cooldown=1.;fs[i].charge=0
+                    elif eligible:
+                        i=eligible[0];self.latch=(i,round(1.05*HZ));fs[i].v=[z*.53 for z in fs[i].v];self.emit('latch',i,fs[i].p)
+        for i,f in enumerate(fs):
+            if f.role=='Orbit' and f.cooldown<=0:
+                for k in (0,math.pi):
+                    p=[f.p[0]+56*math.cos(f.angle+k),f.p[1]+56*math.sin(f.angle+k)]
+                    if math.dist(p,fs[1-i].p)<=R+9:
+                        self.hurt(1-i,14,i,'blade');f.cooldown=.8;break
+        # Orbit's blades physically cut hostile wall thorns they touch.
+        for i,f in enumerate(fs):
+            if f.role=='Orbit':
+                blades=[[f.p[0]+56*math.cos(f.angle+k),f.p[1]+56*math.sin(f.angle+k)] for k in (0,math.pi)]
+                kept=[]
+                for h in self.hazards:
+                    if h['kind']=='thorn' and h['owner']!=i and any(math.dist(b,h['p'])<=28 for b in blades):self.emit('cut',i,h['p'])
+                    else:kept.append(h)
+                self.hazards=kept
+        for h in self.hazards:
+            owner=h['owner'];target=1-owner;g=fs[target];dist=math.dist(h['p'],g.p)
+            if h['kind']=='thorn' and g.hazard_cd<=0 and dist<R+23:
+                self.hurt(target,6,owner,'poison');g.poison=2.;g.hazard_cd=.8
+            elif h['kind']=='wave' and not h['hit']:
+                radius=(self.step-h['born'])*DT*330
+                if abs(dist-radius)<=R+4:
+                    self.hurt(target,16,owner,'shock');h['hit']=True
+        # Explicit symmetric overtime, not a fictitious shrinking arena.
+        t=self.step*DT
+        if t>=50:
+            for i in range(2):self.hurt(i,(2+(t-50)*.65)*DT,None)
+        if min(f.hp for f in fs)<=1e-8:self.finished=True
+    def snapshot(self):
+        return (self.step,tuple(tuple(f.p) for f in self.fighters),tuple(f.hp for f in self.fighters),tuple((h['kind'],h['owner'],tuple(h['p']),h['axis'],h['born'],h['expiry']) for h in self.hazards),self.latch,tuple(f.poison for f in self.fighters),tuple(f.angle for f in self.fighters))
+
+def simulate(seed,roles=('Leech','Venom'),capture=False):
+    a=Arena(seed,tuple(roles));frames=[]
+    for step in range(MAX_TIME*HZ):
+        a.step=step;a.advance()
+        if capture and (step%2==0 or a.finished):frames.append(a.snapshot())
+        if a.finished:break
+    hp=[f.hp for f in a.fighters];winner=None if abs(hp[0]-hp[1])<1e-7 else int(hp[1]>hp[0])
+    return dict(seed=seed,roles=a.roles,winner=winner,hp=hp,seconds=(step+1)*DT,events=a.events,frames=frames,damage=[f.damage for f in a.fighters],finished=a.finished)
