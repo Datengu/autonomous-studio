@@ -89,3 +89,6 @@ Owner reviewed the moving mock-interface comparison and explicitly prefers offse
 
 ### Character design bank
 Owner requested as many concepts as possible before implementation. Created bounce-arena/character-bank.md with 80 provisional new fighters across eight categories, excluding existing four. Prioritize Laser, Ember, Ricochet, Flail, Rebound, Echo; avoid redundant mechanics and ensure independent damage even for reactive fighters. No new fighters implemented in this design turn. Next update offset 600 production defaults, then implement/test one or two distinctive fighters at a time.
+
+### Originality requirement
+Owner explicitly rejects copying the reference Laser character. Retire Laser as an implementation candidate; do not recreate its wall-to-wall beam attack under a cosmetic rename. Draw inspiration from spatial hazard accumulation instead: Weaver breakable slowing silk threads, Constellation enclosed-area periodic damage, Faultline branching erupting cracks, Echo delayed damaging movement replay. Prioritize distinct mechanics and original visual identity; review existing Leech/Venom for differentiation as well. Concepts only, not implemented.
