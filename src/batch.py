@@ -1,22 +1,34 @@
-import json, subprocess, pathlib, sys
+"""Produce a ranked video batch from a reproducible, bounded seed range."""
+import argparse, json, subprocess, pathlib, sys
 root=pathlib.Path(__file__).resolve().parent.parent
-out=pathlib.Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
-count=int(sys.argv[2]) if len(sys.argv)>2 else 3
-if not 1<=count<=20: raise ValueError("Count must be 1–20")
-ranked=json.loads(subprocess.check_output(["node",str(root/"src/select.mjs"),str(count)]))
-if len(ranked)!=count or len({x["seed"] for x in ranked})!=count: raise RuntimeError("Invalid selection")
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument('out',type=pathlib.Path)
+parser.add_argument('count',type=int,nargs='?',default=3)
+parser.add_argument('--start',type=int,default=0)
+parser.add_argument('--pool',type=int,default=1000)
+args=parser.parse_args()
+out=args.out
+if not 1<=args.count<=20:parser.error('Count must be 1–20')
+if not 0<=args.start or not args.count<=args.pool<=100000 or args.start+args.pool>4294967296:parser.error('Invalid seed range')
+ranked=json.loads(subprocess.check_output(['node',str(root/'src/select.mjs'),str(args.count),str(args.start),str(args.pool)]))
+if len(ranked)!=args.count or len({x['seed'] for x in ranked})!=args.count:raise RuntimeError('Invalid selection')
+out.mkdir(parents=True,exist_ok=True)
+if any(out.iterdir()):raise RuntimeError('Output directory must be empty; choose a new batch directory')
 manifest=[]
 for candidate in ranked:
-    seed=candidate["seed"]
-    replay=out/f"battle-{seed}.json"
-    video=out/f"battle-{seed}.mp4"
-    replay.write_bytes(subprocess.check_output(["node",str(root/"src/export.mjs"),str(seed)]))
-    subprocess.run([sys.executable,str(root/"src/render.py"),str(replay),str(video)],check=True)
-    probe=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(video)]))
-    stream=next(s for s in probe["streams"] if s["codec_type"]=="video")
-    assert (stream["width"],stream["height"],stream["codec_name"])==(720,1280,"h264")
-    duration=float(probe["format"]["duration"])
-    assert duration>0 and video.stat().st_size>0
-    manifest.append(dict(seed=seed,file=video.name,duration=duration,bytes=video.stat().st_size,winner=json.loads(replay.read_text())["winner"],selection=candidate))
-    (out/"manifest.json").write_text(json.dumps(manifest,indent=2))
-print(f"Verified {len(manifest)} videos")
+    seed=candidate['seed']
+    if not args.start<=seed<args.start+args.pool:raise RuntimeError('Selected seed outside range')
+    replay=out/f'battle-{seed}.json';video=out/f'battle-{seed}.mp4'
+    replay.write_bytes(subprocess.check_output(['node',str(root/'src/export.mjs'),str(seed)]))
+    data=json.loads(replay.read_text())
+    if (data['seed'],data['winner'],len(data['events']))!=(seed,candidate['winner'],candidate['events']):raise RuntimeError('Replay differs from selection')
+    subprocess.run([sys.executable,str(root/'src/render.py'),str(replay),str(video)],check=True)
+    probe=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json',str(video)]))
+    stream=next(s for s in probe['streams'] if s['codec_type']=='video')
+    if (stream['width'],stream['height'],stream['codec_name'])!=(720,1280,'h264'):raise RuntimeError('Unexpected video format')
+    duration=float(probe['format']['duration'])
+    expected=(72+8*len(data['events']))/24
+    if abs(duration-expected)>0.05 or video.stat().st_size<=0:raise RuntimeError('Unexpected video duration or size')
+    manifest.append(dict(seed=seed,file=video.name,duration=duration,bytes=video.stat().st_size,winner=data['winner'],selection=candidate))
+    temporary=out/'manifest.tmp';temporary.write_text(json.dumps(manifest,indent=2));temporary.replace(out/'manifest.json')
+print(f'Verified {len(manifest)} videos from seeds {args.start}–{args.start+args.pool-1}')
