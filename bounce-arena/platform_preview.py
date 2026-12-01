@@ -1,5 +1,6 @@
 """Private TikTok-style UI preview. Never overlays the production file in place."""
-import argparse, math, subprocess, tempfile
+import argparse, math, subprocess, tempfile, json
+from scaled_draw import ScaledDraw
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from arena import simulate
@@ -11,8 +12,8 @@ BOLD='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 # Screen layouts vary; these are not TikTok's official safe-zone specs.
 CONTROLS=((632,570,718,654),(634,680,718,761),(634,785,718,865),(634,890,718,970),(634,995,718,1075))
 
-def overlay(path):
-    im=Image.new('RGBA',(W,H));d=ImageDraw.Draw(im)
+def overlay(path,scale=1.):
+    im=Image.new('RGBA',(round(W*scale),round(H*scale)));d=ScaledDraw(im,scale)
     def txt(x,y,s,n=22,b=False,anchor='mm',fill=(248,248,250,255)):
         d.text((x,y),s,font=ImageFont.truetype(BOLD if b else FONT,n),anchor=anchor,fill=fill,stroke_width=1,stroke_fill=(0,0,0,190))
     white=(247,247,250,255);gray=(166,170,181,255);pink=(255,64,108,255)
@@ -42,9 +43,12 @@ def preview(src,out,*,shift=0):
     if out.exists():raise FileExistsError(out)
     if shift not in (0,32):raise ValueError('expected 0 or 32 pixel shift')
     with tempfile.TemporaryDirectory() as tmp:
-        mask=Path(tmp)/'mock.png';overlay(mask)
-        pre='crop=688:1280:32:0,pad=720:1280:0:0:0x07090e,' if shift else ''
-        subprocess.run(['ffmpeg','-y','-v','error','-i',str(src),'-i',str(mask),'-filter_complex_threads','2','-filter_complex',f'[0:v]{pre}format=rgba[base];[base][1:v]overlay=0:0:format=auto,format=yuv420p[v]','-map','[v]','-map','0:a?','-c:v','libx264','-threads','2','-preset','veryfast','-crf','20','-c:a','copy','-movflags','+faststart',str(out)],check=True)
+        info=json.loads(subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0','-show_entries','stream=width,height','-of','json',str(src)]))['streams'][0]
+        w,h=info['width'],info['height'];scale=w/W
+        if h!=round(H*scale):raise ValueError('expected 9:16 source')
+        mask=Path(tmp)/'mock.png';overlay(mask,scale)
+        offset=round(shift*scale);pre=f'crop={w-offset}:{h}:{offset}:0,pad={w}:{h}:0:0x07090e,' if shift else ''
+        subprocess.run(['ffmpeg','-y','-v','error','-i',str(src),'-i',str(mask),'-filter_complex_threads','2','-filter_complex',f'[0:v]{pre}format=rgba[base];[base][1:v]overlay=0:0:format=auto,format=yuv420p[v]','-map','[v]','-map','0:a?','-c:v','libx264','-threads','2','-preset','fast','-crf','16','-c:a','copy','-movflags','+faststart',str(out)],check=True)
 
 def audit(seed,roles,display,left):
     r=simulate(seed,roles,True,size=500,radius=42.5,thorn_rules=PRODUCTION);scale=display/500;rr=42.5*scale
