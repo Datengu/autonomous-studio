@@ -1,24 +1,72 @@
-import json, subprocess, sys
+"""Animated, vertical battle replay renderer."""
+import json, math, subprocess, sys
 from PIL import Image, ImageDraw, ImageFont
 r=json.load(open(sys.argv[1])); out=sys.argv[2]
 w,h=720,1280
 font=lambda n:ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',n)
-f,b,s=font(32),font(48),font(22)
+f,b,s=font(30),font(44),font(20)
+colors=['#65baff','#ff847e']
 units={f'{side}:{i}':dict(u,maxhp=u['hp']) for side,t in enumerate(r['teams']) for i,u in enumerate(t)}
-p=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s',f'{w}x{h}','-r','24','-i','-','-c:v','libx264','-pix_fmt','yuv420p',out],stdin=subprocess.PIPE)
-for k in range(len(r['events'])+2):
- e=r['events'][k-1] if 0<k<=len(r['events']) else None
- if e: units[e['to']]['hp']-=e['damage']
- im=Image.new('RGB',(w,h),'#101725');d=ImageDraw.Draw(im)
- d.text((360,90),'EVOLUTION ARENA',font=b,anchor='mm',fill='white');d.text((360,155),'BLUE  vs  RED',font=f,anchor='mm',fill='#a8bbd5')
- for key,u in units.items():
-  side,i=map(int,key.split(':'));x=190+340*side;y=340+230*i;color=['#65baff','#ff847e'][side] if u['hp'] else '#555b66'
-  d.rounded_rectangle((x-125,y-85,x+125,y+85),20,fill='#26364c',outline=color,width=5 if e and key in (e['from'],e['to']) else 2)
-  d.text((x,y-40),u['name'],font=f,anchor='mm',fill=color);d.rectangle((x-100,y+10,x+100,y+28),fill='#101725');d.rectangle((x-100,y+10,x-100+200*u['hp']/u['maxhp'],y+28),fill=color);d.text((x,y+52),f"{u['hp']} / {u['maxhp']} HP",font=s,anchor='mm',fill='white')
-  if e and key==e['to']:d.text((x,y-105),f"−{e['damage']}",font=b,anchor='mm',fill='#ffbd80')
- msg=f"ROUND {e['round']+1}" if e else ('GET READY' if k==0 else r['winner'].upper()+' WINS')
- d.text((360,1100),msg,font=b,anchor='mm',fill='white')
- for _ in range(36 if not e else 6):p.stdin.write(im.tobytes())
-p.stdin.close();assert p.wait()==0
+totals=[sum(u['hp'] for u in t) for t in r['teams']]
+def pos(key):
+    side,i=map(int,key.split(':'));return 175+370*side,340+225*i
+def creature(d,x,y,u,color):
+    d.ellipse((x-65,y+38,x+65,y+63),fill='#101725')
+    if u['name']=='Guardian':
+        d.polygon([(x-56,y-48),(x+56,y-48),(x+45,y+25),(x,y+57),(x-45,y+25)],fill=color,outline='#c8d9ed',width=3)
+        d.polygon([(x-25,y-16),(x+25,y-16),(x,y+34)],fill='#24364b')
+    elif u['name']=='Striker':
+        d.polygon([(x,y-65),(x+63,y+30),(x+20,y+18),(x,y+48),(x-20,y+18),(x-63,y+30)],fill=color,outline='#c8d9ed',width=3)
+        d.polygon([(x+6,y-34),(x-16,y+1),(x+3,y+1),(x-6,y+26),(x+24,y-12),(x+6,y-12)],fill='#24364b')
+    else:
+        d.rounded_rectangle((x-50,y-47,x+50,y+45),25,fill=color,outline='#c8d9ed',width=3)
+        for q in (-1,1):d.ellipse((x+q*54-24,y-3,x+q*54+24,y+45),fill=color,outline='#24364b',width=3)
+    for q in (-1,1):d.ellipse((x+q*17-5,y-27,x+q*17+5,y-17),fill='#172337')
+    if not u['hp']:
+        d.line((x-35,y-35,x+35,y+35),fill='#172337',width=8);d.line((x+35,y-35,x-35,y+35),fill='#172337',width=8)
+p=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s',f'{w}x{h}','-r','24','-i','-','-c:v','libx264','-preset','fast','-pix_fmt','yuv420p','-movflags','+faststart',out],stdin=subprocess.PIPE)
+def frame(e=None,t=0,phase='battle'):
+    im=Image.new('RGB',(w,h),'#101725');d=ImageDraw.Draw(im)
+    d.rounded_rectangle((20,225,700,1010),24,fill='#1b2a40',outline='#40536b',width=2)
+    for y in (480,705):d.line((40,y,680,y),fill='#30435a',width=2)
+    d.line((360,245,360,985),fill='#30435a',width=2)
+    d.text((360,65),'EVOLUTION ARENA',font=b,anchor='mm',fill='white')
+    d.text((360,115),'THREE CREATURES. ONE WINNER.',font=s,anchor='mm',fill='#a8bbd5')
+    for side in (0,1):
+        x=175+370*side;hp=sum(u['hp'] for k,u in units.items() if int(k[0])==side);color=colors[side]
+        d.text((x,157),('BLUE','RED')[side],font=f,anchor='mm',fill=color)
+        d.rectangle((x-130,180,x+130,196),fill='#26364c')
+        if hp:d.rectangle((x-130,180,x-130+260*hp/totals[side],196),fill=color)
+        d.text((x,210),f'{hp} HP',font=s,anchor='mm',fill=color)
+    if e:
+        ax,ay=pos(e['from']);tx,ty=pos(e['to']);q=min(1,t*2);px=ax+(tx-ax)*q;py=ay+(ty-ay)*q
+        d.line((ax,ay,tx,ty),fill='#58718d',width=3);d.ellipse((px-13,py-13,px+13,py+13),fill='#ffe5ad')
+    for key,u in units.items():
+        side=int(key[0]);x,y=pos(key);color=colors[side] if u['hp'] else '#555b66'
+        if e and key==e['from']:x+=(1 if side==0 else -1)*30*math.sin(math.pi*t)
+        if e and key==e['to']:x+=9*math.sin(t*math.pi*5)*(1-t)
+        creature(d,x,y,u,color)
+        d.text((x,y+78),u['name'].upper(),font=s,anchor='mm',fill=color)
+        d.rectangle((x-100,y+95,x+100,y+108),fill='#101725')
+        if u['hp']:d.rectangle((x-100,y+95,x-100+200*u['hp']/u['maxhp'],y+108),fill=color)
+        d.text((x,y+126),f"{u['hp']} / {u['maxhp']} HP",font=s,anchor='mm',fill='white')
+        if e and key==e['to'] and t>=.5:d.text((x+(90 if side==0 else -90),y-20-40*t),f"−{e['damage']}",font=b,anchor='mm',fill='#ffbd80',stroke_width=3,stroke_fill='#101725')
+    msg=f"ROUND {e['round']+1}" if e else ('WHO WILL SURVIVE?' if phase=='intro' else r['winner'].upper()+' WINS')
+    d.text((360,1080),msg,font=b,anchor='mm',fill='white')
+    sub=units[e['from']]['name']+' attacks '+units[e['to']]['name'] if e else ('Pick your side' if phase=='intro' else f"{r['rounds']} rounds · {len(r['events'])} attacks")
+    d.text((360,1140),sub,font=f,anchor='mm',fill='#a8bbd5');d.text((360,1230),f"BATTLE #{r['seed']:04d}",font=s,anchor='mm',fill='#7891aa')
+    return im.tobytes()
+try:
+    intro=frame(phase='intro')
+    for _ in range(30):p.stdin.write(intro)
+    for e in r['events']:
+        for i in range(8):
+            if i==4:units[e['to']]['hp']-=e['damage']
+            p.stdin.write(frame(e,i/7))
+    end=frame(phase='end')
+    for _ in range(42):p.stdin.write(end)
+finally:
+    p.stdin.close()
+    if p.wait()!=0:raise RuntimeError('FFmpeg failed')
 assert all(units[u['id']]['hp']==u['hp'] for u in r['units'])
 print('PASS: rendered replay; final HP matches engine')
