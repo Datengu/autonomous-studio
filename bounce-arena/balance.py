@@ -1,0 +1,23 @@
+"""Named immutable combat-balance presets; v5 preserves historical replays."""
+from dataclasses import dataclass, replace
+
+@dataclass(frozen=True)
+class Balance:
+    name: str = 'v5'
+    pulse_range: float = 220.
+    pulse_damage: float = 16
+    orbit_damage: float = 14
+    orbit_cooldown: float = .8
+    orbit_latched_multiplier: float = 1.
+    ember_damage: float = 5.
+    mine_damage: float = 12.
+    rico_base: float = 8.
+    rico_scale: float = .04
+    scatter_damage: float = 3.85
+    rebound_damage: float = 8.
+    fuse_damage: float = 22.
+    venom_poison_multiplier: float = 1.
+
+V5=Balance()
+V6=replace(V5,name='v6',pulse_range=250.,pulse_damage=14.,orbit_damage=18.,orbit_cooldown=.68,orbit_latched_multiplier=.55,ember_damage=6.,mine_damage=11.5,rico_scale=.038,scatter_damage=4.6,rebound_damage=9.2,fuse_damage=20.,venom_poison_multiplier=11/12)
+BALANCES={b.name:b for b in (V5,V6)}
