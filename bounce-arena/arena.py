@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from thorns import LEGACY, ThornRules, triangle, touches
 import expansion as extra
 import projectiles as shots
+from balance import Balance, V5
 SIZE=600; R=25; HZ=120; DT=1/HZ; MAX_TIME=75
 ROSTER={
     'Leech': {'color':(255,79,130),'ability':'Latch & drain'},
@@ -44,6 +45,7 @@ class Arena:
     radius:float=R
     thorn_rules:ThornRules=LEGACY
     anti_stagnation:bool=True
+    balance:Balance=V5
     fighters:list=field(init=False)
     hazards:list=field(default_factory=list)
     projectiles:list=field(default_factory=list)
@@ -51,6 +53,9 @@ class Arena:
     step:int=0
     latch:tuple|None=None
     finished:bool=False
+    first_damage_step:int|None=None
+    last_damage_step:int=-1
+    max_damage_gap:int=0
     def __post_init__(self):
         if len(self.roles)!=2 or any(r not in ROSTER for r in self.roles):raise ValueError('Invalid fighters')
         if not (400 <= self.size <= 1000 and 15 <= self.radius <= self.size*.1):raise ValueError('Invalid arena geometry')
@@ -63,13 +68,18 @@ class Arena:
         self.events.append((self.step,kind,side,round(p[0],3),round(p[1],3),round(amount,4)))
     def hurt(self,target,amount,owner,kind=None):
         f=self.fighters[target]; actual=min(f.hp,amount);f.hp-=actual
-        if owner is not None:self.fighters[owner].damage+=actual
+        if owner is not None:
+            self.fighters[owner].damage+=actual
+            if actual>0 and self.last_damage_step!=self.step:
+                if self.first_damage_step is None:self.first_damage_step=self.step
+                self.max_damage_gap=max(self.max_damage_gap,self.step-self.last_damage_step)
+                self.last_damage_step=self.step
         if kind:self.emit(kind,owner if owner is not None else target,f.p,actual)
         return actual
     def wall(self,i,axis,wall):
         f=self.fighters[i];f.charge=min(5,f.charge+.5+abs(f.v[axis])/SPEED);p=f.p.copy();p[axis]=wall;self.emit('bounce',i,p)
         extra.on_wall(self,i,axis,wall,SPEED,HZ)
-        if f.role=='Scatter' and self.step-f.last_shot>=30:self.fire(i,(-.36,0,.36),3.85,0,240)
+        if f.role=='Scatter' and self.step-f.last_shot>=30:self.fire(i,(-.36,0,.36),self.balance.scatter_damage,0,240)
         if self.anti_stagnation:
             speed=math.hypot(*f.v); tangent=1-axis
             previous=f.last_wall.get((axis,wall)); f.last_wall[(axis,wall)]=p[tangent]
@@ -84,7 +94,7 @@ class Arena:
             expiry=MAX_TIME*HZ+1 if rules.lifetime is None else self.step+round(rules.lifetime*HZ)
             self.hazards.append(dict(kind='thorn',owner=i,p=p,axis=axis,born=self.step,expiry=expiry,hit=False,vertices=triangle(p,axis,rules.length,rules.half_width)));self.emit('thorn',i,p)
         elif f.role=='Pulse':
-            self.hazards.append(dict(kind='wave',owner=i,p=p,axis=axis,born=self.step,expiry=self.step+round(220/330*HZ),hit=False));self.emit('wave',i,p)
+            self.hazards.append(dict(kind='wave',owner=i,p=p,axis=axis,born=self.step,expiry=self.step+round(self.balance.pulse_range/330*HZ),hit=False));self.emit('wave',i,p)
     def fire(self,i,angles,damage,bounces,lifetime):
         f=self.fighters[i]
         for p in shots.launch(i,f.p,self.fighters[1-i].p,self.radius,angles,damage=damage,bounces=bounces,lifetime=lifetime):
@@ -97,11 +107,11 @@ class Arena:
         attacks=[]
         for i,f in enumerate(self.fighters):
             if f.hp<=0:continue
-            if f.role=='Rebound' and self.step%180==0:self.fire(i,(0.,),8.,3,480)
+            if f.role=='Rebound' and self.step%180==0:self.fire(i,(0.,),self.balance.rebound_damage,3,480)
             if f.role=='Fuse' and self.step>=f.fuse_due:
                 self.emit('fuse',i,f.p)
                 f.fuse_born=self.step;f.fuse_due=self.step+FUSE_PERIOD
-                if math.dist(f.p,self.fighters[1-i].p)<=FUSE_RADIUS+self.radius:attacks.append((i,FUSE_DAMAGE,'fuse_hit'))
+                if math.dist(f.p,self.fighters[1-i].p)<=FUSE_RADIUS+self.radius:attacks.append((i,self.balance.fuse_damage,'fuse_hit'))
         kept=[]
         for p in self.projectiles:
             prior=p.bounces
@@ -124,7 +134,7 @@ class Arena:
         fs=self.fighters
         for i,f in enumerate(fs):
             f.cooldown=max(0,f.cooldown-DT);f.hazard_cd=max(0,f.hazard_cd-DT);f.angle=(f.angle+3.8*DT)%math.tau;f.ember_cd=max(0,f.ember_cd-DT)
-            if f.poison>0:self.hurt(i,self.thorn_rules.poison_rate*min(DT,f.poison),1-i);f.poison=max(0,f.poison-DT)
+            if f.poison>0:self.hurt(i,self.thorn_rules.poison_rate*self.balance.venom_poison_multiplier*min(DT,f.poison),1-i);f.poison=max(0,f.poison-DT)
         if min(f.hp for f in fs)<=0:self.finished=True;return
         self.hazards=[h for h in self.hazards if h['expiry']>self.step]
         if self.latch:
@@ -178,7 +188,9 @@ class Arena:
                 for k in (0,math.pi):
                     p=[f.p[0]+(self.radius+31)*math.cos(f.angle+k),f.p[1]+(self.radius+31)*math.sin(f.angle+k)]
                     if math.dist(p,fs[1-i].p)<=self.radius+9:
-                        self.hurt(1-i,14,i,'blade');f.cooldown=.8
+                        damage=self.balance.orbit_damage
+                        if self.latch and self.latch[0]!=i and self.balance.orbit_latched_multiplier!=1:damage*=self.balance.orbit_latched_multiplier
+                        self.hurt(1-i,damage,i,'blade');f.cooldown=self.balance.orbit_cooldown
                         if fs[1-i].role=='Ricochet' and not self.latch:
                             fs[1-i].charge=max(0.,fs[1-i].charge-2.);extra.normalize(fs[1-i],SPEED)
                             self.emit('discharge',1-i,fs[1-i].p)
@@ -215,7 +227,7 @@ class Arena:
             elif h['kind']=='wave' and not h['hit']:
                 radius=(self.step-h['born'])*DT*330
                 if abs(dist-radius)<=self.radius+4:
-                    self.hurt(target,16,owner,'shock');h['hit']=True
+                    self.hurt(target,self.balance.pulse_damage,owner,'shock');h['hit']=True
         self.hazards=[h for h in self.hazards if h['expiry']>self.step]
         self.ranged()
         # Explicit symmetric overtime, not a fictitious shrinking arena.
@@ -226,11 +238,14 @@ class Arena:
     def snapshot(self):
         return (self.step,tuple(tuple(f.p) for f in self.fighters),tuple(f.hp for f in self.fighters),tuple((h['kind'],h['owner'],tuple(h['p']),h['axis'],h['born'],h['expiry']) for h in self.hazards)+tuple(('projectile',p.owner,tuple(p.p),0,self.step,self.step+p.remaining) for p in self.projectiles)+tuple(('fuse_charge',i,tuple(f.p),0,f.fuse_born,f.fuse_due) for i,f in enumerate(self.fighters) if f.role=='Fuse'),self.latch,tuple(f.poison for f in self.fighters),tuple(f.angle for f in self.fighters))
 
-def simulate(seed,roles=('Leech','Venom'),capture=False,*,size=SIZE,radius=R,thorn_rules=LEGACY,anti_stagnation=True):
-    a=Arena(seed,tuple(roles),size,radius,thorn_rules,anti_stagnation);frames=[]
+def simulate(seed,roles=('Leech','Venom'),capture=False,*,size=SIZE,radius=R,thorn_rules=LEGACY,anti_stagnation=True,balance=V5,capture_activity=False):
+    a=Arena(seed,tuple(roles),size,radius,thorn_rules,anti_stagnation,balance);frames=[]
     for step in range(MAX_TIME*HZ):
         a.step=step;a.advance()
         if capture and (step%2==0 or a.finished):frames.append(a.snapshot())
         if a.finished:break
     hp=[f.hp for f in a.fighters];winner=None if abs(hp[0]-hp[1])<1e-7 else int(hp[1]>hp[0])
-    return dict(seed=seed,roles=a.roles,winner=winner,hp=hp,seconds=(step+1)*DT,events=a.events,frames=frames,damage=[f.damage for f in a.fighters],finished=a.finished)
+    result=dict(seed=seed,roles=a.roles,winner=winner,hp=hp,seconds=(step+1)*DT,events=a.events,frames=frames,damage=[f.damage for f in a.fighters],finished=a.finished)
+    if capture_activity:
+        result['activity']=dict(first_damage=None if a.first_damage_step is None else a.first_damage_step/HZ,longest_combat_gap=max(a.max_damage_gap,step-a.last_damage_step)/HZ)
+    return result
