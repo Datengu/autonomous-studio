@@ -35,7 +35,7 @@ def direct():
     # Expired thread cannot deal damage; damage to own fighter is impossible.
     a=Arena(42,('Weaver','Pulse'),500,42.5,PRODUCTION,balance=V6);f,g=a.fighters;f.p=[200,200];g.p=[250,200];s=a.advanced[0];s.threads=[((100,200),(300,200),0,5)];a.step=5;advance(a,DT);assert f.hp==g.hp==100 and not s.threads
     bad=simulate(16001,('Flail','Echo'),True,**KW)
-    assert metrics(bad)['max_impact_burst']>8 and candidate(16001,('Flail','Echo')) is None
+    assert metrics(bad)['max_impact_burst']>8 and candidate(16001,('Flail','Echo'),motion='v7',balance=V6) is None
     print('PASS direct segment, corner, exact echo delay, one-use silk, drag and expiry checks',flush=True)
 
 def captured(job):
