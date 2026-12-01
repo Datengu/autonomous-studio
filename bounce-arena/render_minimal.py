@@ -11,11 +11,13 @@ from arena import simulate, ROSTER, SIZE, R, HZ, FUSE_RADIUS
 from thorns import LEGACY, PRODUCTION, triangle
 from advanced import BALL_R,ECHO_R,SILK_WIDTH
 from special import BOOM_R,MINI_R
+from final_roster import STAR_WIDTH,LANCE_WIDTH,PRISM_WIDTH,TURRET_R
 from expansion import EMBER_RADIUS, MINE_RADIUS, MINE_ARM, RICO_MAX
 W,H=720,1280; X,Y=28,310; FPS=60; INTRO=90; OUTRO=150
 FONT='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 f18,f24,f30,f42,f56=[ImageFont.truetype(FONT,n) for n in (18,24,30,42,56)]
 SOUNDS={'bounce':(270,120,.08,.22,.08),'impact':(150,48,.18,.5,.25),'latch':(520,110,.25,.4,.1),'poison':(770,170,.3,.42,.5),'release':(240,500,.12,.25,0),'blade':(980,360,.18,.5,.5),'cut':(1100,800,.09,.3,.6),'wave':(150,290,.22,.23,.08),'shock':(310,65,.25,.6,.18),'clash':(180,70,.19,.48,.4),'shatter':(840,250,.15,.34,.72),'burn':(620,210,.20,.34,.6),'mine':(500,640,.09,.18,.03),'blast':(100,35,.28,.62,.68),'ram':(160,45,.22,.62,.3),'charge':(370,700,.09,.12,.05),'discharge':(720,160,.16,.24,.23),'shot':(830,500,.07,.13,.18),'shot_hit':(510,230,.12,.33,.35),'fuse':(115,38,.38,.58,.65),'flail_hit':(210,70,.20,.45,.42),'echo_hit':(670,310,.23,.38,.08),'weave':(1000,1350,.07,.12,.05),'silk_break':(1250,360,.12,.28,.27),'throw':(580,970,.13,.20,.06),'return':(880,480,.13,.17,.05),'catch':(480,760,.08,.13,.03),'boom_hit':(1000,250,.16,.42,.30),'split':(320,790,.14,.24,.08),'mini_hit':(420,190,.14,.36,.14)}
+SOUNDS.update({'magnet':(190,470,.19,.24,.10),'magnet_hit':(440,95,.22,.44,.20),'star':(810,1240,.09,.18,.06),'star_hit':(1100,480,.15,.38,.16),'thrust':(520,880,.10,.22,.10),'lance_hit':(890,220,.18,.46,.22),'prism':(340,960,.20,.18,.03),'prism_hit':(920,310,.19,.42,.12),'deploy':(300,630,.13,.19,.08),'turret_shot':(710,450,.09,.21,.16)})
 def audio(r,path,nframes,size=SIZE,*,intro_frames=INTRO):
     sr=48000;a=np.zeros((nframes*800,2),np.float32);rng=np.random.default_rng(r['seed'])
     for st,kind,side,x,y,amount in r['events']:
@@ -60,7 +62,7 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
     d.rounded_rectangle((X-3,Y-3,X+DISPLAY+3,Y+DISPLAY+3),4,fill=(225,232,241) if vivid else (105,115,135))
     board=Image.new('RGB',(raster_px,raster_px),(5,7,11) if vivid else (12,15,22))
     history=[deque(maxlen=20 if vivid else 16),deque(maxlen=20 if vivid else 16)];recent=deque();ei=0
-    cues={'blade':'BLADE HIT','cut':'THORN CUT','shock':'SHOCKWAVE HIT','poison':'POISONED','latch':'LIFE DRAIN','clash':'DRAIN CLASH','shatter':'THORNS SHATTERED','burn':'BURN','blast':'MINE HIT','ram':'RAM HIT','discharge':'CHARGE BROKEN','shot_hit':'PROJECTILE HIT','fuse_hit':'BLAST HIT','flail_hit':'CHAIN STRIKE','echo_hit':'ECHO HIT','silk_hit':'SILK SNARE','boom_hit':'BLADE HIT','mini_hit':'MINI-BALL HIT'}
+    cues={'blade':'BLADE HIT','cut':'THORN CUT','shock':'SHOCKWAVE HIT','poison':'POISONED','latch':'LIFE DRAIN','clash':'DRAIN CLASH','shatter':'THORNS SHATTERED','burn':'BURN','blast':'MINE HIT','ram':'RAM HIT','discharge':'CHARGE BROKEN','shot_hit':'PROJECTILE HIT','fuse_hit':'BLAST HIT','flail_hit':'CHAIN STRIKE','echo_hit':'ECHO HIT','silk_hit':'SILK SNARE','boom_hit':'BLADE HIT','mini_hit':'MINI-BALL HIT','magnet_hit':'MAGNETIC PULL','star_hit':'STAR LINK HIT','lance_hit':'SPEAR HIT','prism_hit':'LASER HIT'}
     def frame(state,phase):
         nonlocal ei
         step,p,hp,hazards,latch,poison,angles=state;t=step/HZ;im=base.copy();d=ScaledDraw(im,scale);arena=board.copy();g=ScaledDraw(arena,board_scale)
@@ -77,6 +79,30 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
                 rr=MINI_R
                 g.ellipse((x-rr,y-rr,x+rr,y+rr),fill=body_color(col),outline=bright(col,.55),width=2)
                 g.ellipse((x-4,y-4,x+4,y+4),fill=bright(col,.8))
+            elif kind=='magnet_ring':
+                rr=axis;fade=max(.15,(expiry-step)/(expiry-born));c=tuple(round(v*fade*.65) for v in col)
+                g.ellipse((x-rr,y-rr,x+rr,y+rr),outline=c,width=3)
+                for k in range(8):
+                    a=k*math.tau/8;d=rr*(.65+.3*fade)
+                    g.line((x+math.cos(a)*d,y+math.sin(a)*d,x+math.cos(a)*(d-17),y+math.sin(a)*(d-17)),fill=col,width=3)
+            elif kind=='star_node':
+                g.polygon([(x+math.cos(k*math.pi/4)*rad,y+math.sin(k*math.pi/4)*rad) for k,rad in enumerate((10,4,10,4,10,4,10,4))],fill=col,outline=bright(col,.65))
+            elif kind=='star_link':
+                qx,qy=axis;g.line((x,y,qx,qy),fill=tuple(round(v*.48) for v in col),width=round(STAR_WIDTH*2))
+                g.line((x,y,qx,qy),fill=bright(col,.55),width=2)
+            elif kind=='lance_beam':
+                qx,qy=axis;dx,dy=qx-x,qy-y;length=math.hypot(dx,dy)
+                if length>1e-6:
+                    ux,uy=dx/length,dy/length;w=LANCE_WIDTH
+                    g.polygon([(x-uy*w,y+ux*w),(qx,qy),(x+uy*w,y-ux*w)],fill=col,outline=bright(col,.7))
+            elif kind=='prism_beam':
+                qx,qy=axis;g.line((x,y,qx,qy),fill=col,width=round(PRISM_WIDTH*2))
+                g.line((x,y,qx,qy),fill=bright(col,.85),width=2)
+            elif kind=='turret':
+                rr=TURRET_R;a=math.atan2(p[1-owner][1]-y,p[1-owner][0]-x)
+                g.ellipse((x-rr,y-rr,x+rr,y+rr),fill=body_color(col),outline=bright(col,.55),width=3)
+                g.line((x,y,x+math.cos(a)*(rr+8),y+math.sin(a)*(rr+8)),fill=col,width=5)
+                g.ellipse((x-3,y-3,x+3,y+3),fill=bright(col,.7))
             elif kind=='silk':
                 qx,qy=axis;fade=max(.18,(expiry-step)/(expiry-born));c=tuple(round(15+(v-15)*fade*.85) for v in col)
                 g.line((x,y,qx,qy),fill=bright(c,.18) if vivid else c,width=round(2*SILK_WIDTH))
@@ -204,6 +230,20 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
             elif role=='Splitter':
                 for a in (math.pi/2,-math.pi/2):
                     xx=x+math.cos(a)*(R+5);yy=y+math.sin(a)*(R+5);g.ellipse((xx-6,yy-6,xx+6,yy+6),fill=col,outline=bright(col,.6),width=2)
+            elif role=='Magnet':
+                for a in (0,180):g.arc((x-R-6,y-R-6,x+R+6,y+R+6),a+18,a+162,fill=col,width=5)
+            elif role=='Constellation':
+                for k in range(3):
+                    a=k*math.tau/3+angles[i];xx=x+math.cos(a)*(R+5);yy=y+math.sin(a)*(R+5)
+                    g.ellipse((xx-4,yy-4,xx+4,yy+4),fill=bright(col,.6))
+            elif role=='Lance':
+                for k in (-.3,.3):
+                    a=ang+k;g.line((x+math.cos(a)*(R-6),y+math.sin(a)*(R-6),x+math.cos(a)*(R+8),y+math.sin(a)*(R+8)),fill=col,width=3)
+            elif role=='Prism':
+                g.polygon([(x+math.cos(k*math.tau/3+angles[i])*(R+7),y+math.sin(k*math.tau/3+angles[i])*(R+7)) for k in range(3)],outline=col,width=3)
+            elif role=='Sentinel':
+                for k in range(4):
+                    a=k*math.pi/2;g.line((x+math.cos(a)*(R-3),y+math.sin(a)*(R-3),x+math.cos(a)*(R+8),y+math.sin(a)*(R+8)),fill=col,width=5)
             elif role=='Weaver':
                 for k in range(6):
                     a=k*math.tau/6;g.line((x+math.cos(a)*(R-4),y+math.sin(a)*(R-4),x+math.cos(a)*(R+8),y+math.sin(a)*(R+8)),fill=col,width=2)
