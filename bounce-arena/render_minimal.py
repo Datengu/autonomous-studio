@@ -15,13 +15,14 @@ from final_roster import ROSTER as FINAL_ROSTER
 from final_visuals import HAZARDS as FINAL_HAZARDS,draw_hazard as draw_final_hazard,draw_body as draw_final_body
 from win_chances import chances,draw_chances,upset_label
 from victory_finish import terminal_velocity,ending,draw_burst
+from cup_presentation import progression,draw_progress,GOLD
 from expansion import EMBER_RADIUS, MINE_RADIUS, MINE_ARM, RICO_MAX
 W,H=720,1280; X,Y=28,310; FPS=60; INTRO=90; OUTRO=150
 FONT='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 f18,f24,f30,f42,f56=[ImageFont.truetype(FONT,n) for n in (18,24,30,42,56)]
 SOUNDS={'bounce':(270,120,.08,.22,.08),'impact':(150,48,.18,.5,.25),'latch':(520,110,.25,.4,.1),'poison':(770,170,.3,.42,.5),'release':(240,500,.12,.25,0),'blade':(980,360,.18,.5,.5),'cut':(1100,800,.09,.3,.6),'wave':(150,290,.22,.23,.08),'shock':(310,65,.25,.6,.18),'clash':(180,70,.19,.48,.4),'shatter':(840,250,.15,.34,.72),'burn':(620,210,.20,.34,.6),'mine':(500,640,.09,.18,.03),'blast':(100,35,.28,.62,.68),'ram':(160,45,.22,.62,.3),'charge':(370,700,.09,.12,.05),'discharge':(720,160,.16,.24,.23),'shot':(830,500,.07,.13,.18),'shot_hit':(510,230,.12,.33,.35),'fuse':(115,38,.38,.58,.65),'flail_hit':(210,70,.20,.45,.42),'echo_hit':(670,310,.23,.38,.08),'weave':(1000,1350,.07,.12,.05),'silk_break':(1250,360,.12,.28,.27),'throw':(580,970,.13,.20,.06),'return':(880,480,.13,.17,.05),'catch':(480,760,.08,.13,.03),'boom_hit':(1000,250,.16,.42,.30),'split':(320,790,.14,.24,.08),'mini_hit':(420,190,.14,.36,.14)}
 SOUNDS.update({'magnet':(190,470,.19,.24,.10),'magnet_hit':(440,95,.22,.44,.20),'star':(810,1240,.09,.18,.06),'star_hit':(1100,480,.15,.38,.16),'thrust':(520,880,.10,.22,.10),'lance_hit':(890,220,.18,.46,.22),'prism':(340,960,.20,.18,.03),'prism_hit':(920,310,.19,.42,.12),'deploy':(300,630,.13,.19,.08),'turret_shot':(710,450,.09,.21,.16)})
-FINISH_SOUNDS={'finish_burst':(360,65,.21,.36,.48),'finish_win':(440,660,.19,.24,.04),'finish_tail':(660,880,.28,.22,.02),'finish_upset':(660,1100,.36,.28,.05),'finish_bounce':(270,120,.08,.13,.08)}
+FINISH_SOUNDS={'finish_burst':(360,65,.21,.36,.48),'finish_win':(440,660,.19,.24,.04),'finish_tail':(660,880,.28,.22,.02),'finish_upset':(660,1100,.36,.28,.05),'finish_bounce':(270,120,.08,.13,.08),'finish_champion':(880,1320,.48,.25,.02)}
 def audio(r,path,nframes,size=SIZE,*,intro_frames=INTRO,finish_cues=()):
     sr=48000;a=np.zeros((nframes*800,2),np.float32);rng=np.random.default_rng(r['seed'])
     for st,kind,side,x,y,amount in r['events']:
@@ -40,8 +41,12 @@ def audio(r,path,nframes,size=SIZE,*,intro_frames=INTRO,finish_cues=()):
             segment=a[pos:pos+n];extra=z[:n,None]*np.array([math.sqrt((1-pan)/2),math.sqrt((1+pan)/2)])
             segment+=np.clip(extra,-.92-segment,.92-segment)
     with wave.open(str(path),'wb') as w:w.setparams((2,2,sr,0,'NONE','not compressed'));w.writeframes((a*32767).astype('<i2').tobytes())
-def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnation=True,display=600,left=28,quality="production",balance=V12,motion=CORRECTED,chapter=None,final_chapter=False,presentation="classic",outro_label=None,win_chances=False,animated_finish=True):
+def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnation=True,display=600,left=28,quality="production",balance=V12,motion=CORRECTED,chapter=None,final_chapter=False,presentation="classic",outro_label=None,win_chances=False,animated_finish=True,cup=None):
     intro_frames,outro_frames=timing(presentation);vivid=presentation=="vivid"
+    if cup is not None:
+        progression(cup,roles)
+        if not vivid or final_chapter!=(len(cup[1])==2):raise ValueError('invalid cup presentation')
+        if final_chapter:outro_frames=180
     SIZE,R=size,radius
     DISPLAY=int(display);X=(W-DISPLAY)//2 if left is None else int(left);CX=X+DISPLAY//2
     if not (400<=DISPLAY<=660 and 0<=X<=W-DISPLAY):raise ValueError('invalid display geometry')
@@ -63,6 +68,7 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
     if animate:
         velocity=terminal_velocity(r,size=size,radius=radius,thorn_rules=thorn_rules,anti_stagnation=anti_stagnation,balance=balance,motion=motion)
         finish,ending_cues=ending(r,velocity,size,radius,outro_frames,FPS,bool(upset))
+    if animate and cup is not None and final_chapter:ending_cues.append((round(.46*FPS),'finish_champion',size/2))
     finish_cues=[(intro_frames+len(frames)+i,k,x) for i,k,x in ending_cues]
     if roles[0]==roles[1]:colors=[(255,100,130),(65,196,255)]
     if vivid:colors=palette(roles,colors)
@@ -70,7 +76,7 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
     if outro_label is not None and (not isinstance(outro_label,str) or not 1<=len(outro_label)<=40):raise ValueError('invalid outro label')
     if chapter is not None and (not isinstance(chapter,str) or not 1<=len(chapter)<=36):raise ValueError('invalid chapter label')
     if vivid:
-        d.text((CX,158),chapter or 'BOUNCE ARENA',font=f18,anchor='mm',fill=(170,181,195))
+        d.text((CX,174 if cup is not None else 158),chapter or 'BOUNCE ARENA',font=f18,anchor='mm',fill=(170,181,195))
         for i,role in enumerate(roles):
             x=X+DISPLAY*(.25+.5*i);label=role.upper();font=fit_font(FONT,label,DISPLAY*.43,start=57)
             d.text((x,213),label,font=font,anchor='mm',fill=colors[i])
@@ -79,8 +85,9 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
     else:
         d.text((CX,180),chapter or 'BOUNCE ARENA',font=f18,anchor='mm',fill=(130,140,160))
         d.text((CX-20,235),roles[0].upper(),font=fit_font(FONT,roles[0].upper(),CX-24,start=42),anchor='rm',fill=colors[0]);d.text((CX,235),'×',font=f30,anchor='mm',fill='white');d.text((CX+20,235),roles[1].upper(),font=fit_font(FONT,roles[1].upper(),W-CX-24,start=42),anchor='lm',fill=colors[1])
+    if cup is not None:draw_progress(d,cup,roles,None,X,DISPLAY,FONT)
     if counts:draw_chances(d,counts,colors,X,CX,DISPLAY,FONT,fit_font)
-    d.rounded_rectangle((X-3,Y-3,X+DISPLAY+3,Y+DISPLAY+3),4,fill=(225,232,241) if vivid else (105,115,135))
+    d.rounded_rectangle((X-3,Y-3,X+DISPLAY+3,Y+DISPLAY+3),4,fill=GOLD if cup is not None and final_chapter else (225,232,241) if vivid else (105,115,135))
     board=Image.new('RGB',(raster_px,raster_px),(5,7,11) if vivid else (12,15,22))
     history=[deque(maxlen=20 if vivid else 16),deque(maxlen=20 if vivid else 16)];recent=deque();ei=0
     cues={'blade':'BLADE HIT','cut':'THORN CUT','shock':'SHOCKWAVE HIT','poison':'POISONED','latch':'LIFE DRAIN','clash':'DRAIN CLASH','shatter':'THORNS SHATTERED','burn':'BURN','blast':'MINE HIT','ram':'RAM HIT','discharge':'CHARGE BROKEN','shot_hit':'PROJECTILE HIT','fuse_hit':'BLAST HIT','flail_hit':'CHAIN STRIKE','echo_hit':'ECHO HIT','silk_hit':'SILK SNARE','boom_hit':'BLADE HIT','mini_hit':'MINI-BALL HIT','magnet_hit':'MAGNETIC PULL','star_hit':'STAR LINK HIT','lance_hit':'SPEAR HIT','prism_hit':'LASER HIT'}
@@ -258,7 +265,13 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
                 g.arc((x-R+5,y-R+5,x+R-5,y+R-5),-35,35,fill=(255,246,180),width=5)
             g.text((x,y),str(math.ceil(hp[i])),font=hpfont_short if vivid and math.ceil(hp[i])<100 else hpfont,anchor='mm',fill='white',stroke_width=3 if vivid else 2,stroke_fill=(10,12,18))
         im.paste(arena.resize((board_px,board_px),Image.Resampling.LANCZOS) if raster_px!=board_px else arena,(round(X*scale),round(Y*scale)));status='WHO WINS?' if phase=='intro' else ('DRAW' if r['winner'] is None else roles[r['winner']].upper()+' WINS') if phase=='outro' else 'LIFE DRAIN' if latch else 'OVERTIME' if t>=50 else '';color='white'
-        if phase=='outro' and r['winner'] is not None:color=colors[r['winner']]
+        if phase=='outro' and r['winner'] is not None:
+            color=colors[r['winner']]
+            if cup is not None:
+                draw_progress(d,cup,roles,roles[r['winner']],X,DISPLAY,FONT)
+                if final_chapter:
+                    color=GOLD
+                    status=roles[r['winner']].upper()+' WINS'
         if phase=='fight' and not latch:
             for st,kind,side,px,py,amount in reversed(recent):
                 if kind in cues:status=cues[kind]+((f'  −{amount:.1f}'.rstrip('0').rstrip('.') if vivid else f'  −{amount:g}') if amount else '');color=colors[side];break
