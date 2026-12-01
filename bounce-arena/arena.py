@@ -4,6 +4,7 @@ import random
 from dataclasses import dataclass, field
 from thorns import LEGACY, ThornRules, triangle, touches
 import expansion as extra
+import advanced as adv
 import projectiles as shots
 from balance import Balance, V5
 SIZE=600; R=25; HZ=120; DT=1/HZ; MAX_TIME=75
@@ -16,6 +17,7 @@ ROSTER={
     'Rebound': {'color':(190,232,255),'ability':'Bouncing shots'},
     'Scatter': {'color':(232,120,224),'ability':'Wall-triggered spread'},
     'Fuse': {'color':(255,85,85),'ability':'Timed blast'},
+    **adv.ROSTER,
 }
 SPEED=310
 FUSE_PERIOD=270; FUSE_RADIUS=195.; FUSE_DAMAGE=22.
@@ -36,6 +38,7 @@ class Fighter:
     fuse_due:int=FUSE_PERIOD
     fuse_born:int=0
     last_shot:int=-10000
+    silk_until:int=0
 
 @dataclass
 class Arena:
@@ -49,6 +52,7 @@ class Arena:
     fighters:list=field(init=False)
     hazards:list=field(default_factory=list)
     projectiles:list=field(default_factory=list)
+    advanced:dict=field(default_factory=dict)
     events:list=field(default_factory=list)
     step:int=0
     latch:tuple|None=None
@@ -64,6 +68,7 @@ class Arena:
         self.fighters=[Fighter(role,[z*(self.size/SIZE) for z in p],[SPEED*math.cos(a),SPEED*math.sin(a)],angle=rng.uniform(0,math.tau)) for role,p,a in zip(self.roles,((140.,170.),(460.,430.)),angles)]
         for f in self.fighters:
             if f.role=='Fuse':f.fuse_due=rng.randint(220,300)
+        self.advanced={i:adv.State() for i,f in enumerate(self.fighters) if f.role in adv.ROSTER}
     def emit(self,kind,side,p,amount=0):
         self.events.append((self.step,kind,side,round(p[0],3),round(p[1],3),round(amount,4)))
     def hurt(self,target,amount,owner,kind=None):
@@ -155,7 +160,7 @@ class Arena:
         else:
             for i,f in enumerate(fs):
                 for j in range(2):
-                    f.p[j]+=f.v[j]*DT
+                    f.p[j]+=f.v[j]*DT*(.75 if self.step<f.silk_until else 1.)
                     if f.p[j]<self.radius or f.p[j]>self.size-self.radius:
                         wall=0 if f.p[j]<self.radius else self.size;f.p[j]=2*(self.radius if wall==0 else self.size-self.radius)-f.p[j];f.v[j]*=-1;self.wall(i,j,wall)
             n,d=self.separate()
@@ -230,13 +235,14 @@ class Arena:
                     self.hurt(target,self.balance.pulse_damage,owner,'shock');h['hit']=True
         self.hazards=[h for h in self.hazards if h['expiry']>self.step]
         self.ranged()
+        if self.advanced:adv.advance(self,DT)
         # Explicit symmetric overtime, not a fictitious shrinking arena.
         t=self.step*DT
         if t>=50:
             for i in range(2):self.hurt(i,(2+(t-50)*.65)*DT,None)
         if min(f.hp for f in fs)<=1e-8:self.finished=True
     def snapshot(self):
-        return (self.step,tuple(tuple(f.p) for f in self.fighters),tuple(f.hp for f in self.fighters),tuple((h['kind'],h['owner'],tuple(h['p']),h['axis'],h['born'],h['expiry']) for h in self.hazards)+tuple(('projectile',p.owner,tuple(p.p),0,self.step,self.step+p.remaining) for p in self.projectiles)+tuple(('fuse_charge',i,tuple(f.p),0,f.fuse_born,f.fuse_due) for i,f in enumerate(self.fighters) if f.role=='Fuse'),self.latch,tuple(f.poison for f in self.fighters),tuple(f.angle for f in self.fighters))
+        return (self.step,tuple(tuple(f.p) for f in self.fighters),tuple(f.hp for f in self.fighters),tuple((h['kind'],h['owner'],tuple(h['p']),h['axis'],h['born'],h['expiry']) for h in self.hazards)+tuple(('projectile',p.owner,tuple(p.p),0,self.step,self.step+p.remaining) for p in self.projectiles)+tuple(('fuse_charge',i,tuple(f.p),0,f.fuse_born,f.fuse_due) for i,f in enumerate(self.fighters) if f.role=='Fuse')+adv.snapshot(self)+tuple(('silk_slow',i,tuple(f.p),0,self.step,f.silk_until) for i,f in enumerate(self.fighters) if self.step<f.silk_until),self.latch,tuple(f.poison for f in self.fighters),tuple(f.angle for f in self.fighters))
 
 def simulate(seed,roles=('Leech','Venom'),capture=False,*,size=SIZE,radius=R,thorn_rules=LEGACY,anti_stagnation=True,balance=V5,capture_activity=False):
     a=Arena(seed,tuple(roles),size,radius,thorn_rules,anti_stagnation,balance);frames=[]
