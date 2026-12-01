@@ -4,6 +4,7 @@ from collections import deque
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from arena import simulate, ROSTER, SIZE, R, HZ
+from thorns import LEGACY, PRODUCTION, triangle
 W,H=720,1280; X,Y=28,310; FPS=60; INTRO=90; OUTRO=150
 FONT='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 f18,f24,f30,f42,f56=[ImageFont.truetype(FONT,n) for n in (18,24,30,42,56)]
@@ -18,15 +19,16 @@ def audio(r,path,nframes,size=SIZE):
         if n>0:a[pos:pos+n]+=z[:n,None]*np.array([math.sqrt((1-pan)/2),math.sqrt((1+pan)/2)])
     a*=min(2,.84/max(.001,float(np.max(np.abs(a)))))
     with wave.open(str(path),'wb') as w:w.setparams((2,2,sr,0,'NONE','not compressed'));w.writeframes((a*32767).astype('<i2').tobytes())
-def render(seed,roles,out,size=SIZE,radius=R):
+def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,display=600,left=None):
     SIZE,R=size,radius
-    DISPLAY=600
+    DISPLAY=int(display);X=(W-DISPLAY)//2 if left is None else int(left);CX=X+DISPLAY//2
+    if not (400<=DISPLAY<=660 and 0<=X<=W-DISPLAY):raise ValueError('invalid display geometry')
     hpfont=ImageFont.truetype(FONT,max(16,round(R*.96)))
-    r=simulate(seed,roles,True,size=size,radius=radius);frames=r['frames'];events=r['events'];colors=[ROSTER[k]['color'] for k in roles]
+    r=simulate(seed,roles,True,size=size,radius=radius,thorn_rules=thorn_rules);frames=r['frames'];events=r['events'];colors=[ROSTER[k]['color'] for k in roles]
     if roles[0]==roles[1]:colors=[(255,100,130),(65,196,255)]
     base=Image.new('RGB',(W,H),(7,9,14));d=ImageDraw.Draw(base)
-    d.text((328,180),'BOUNCE ARENA',font=f18,anchor='mm',fill=(130,140,160))
-    d.text((308,235),roles[0].upper(),font=f42,anchor='rm',fill=colors[0]);d.text((328,235),'×',font=f30,anchor='mm',fill='white');d.text((348,235),roles[1].upper(),font=f42,anchor='lm',fill=colors[1])
+    d.text((CX,180),'BOUNCE ARENA',font=f18,anchor='mm',fill=(130,140,160))
+    d.text((CX-20,235),roles[0].upper(),font=f42,anchor='rm',fill=colors[0]);d.text((CX,235),'×',font=f30,anchor='mm',fill='white');d.text((CX+20,235),roles[1].upper(),font=f42,anchor='lm',fill=colors[1])
     d.rounded_rectangle((X-3,Y-3,X+DISPLAY+3,Y+DISPLAY+3),4,fill=(105,115,135))
     board=Image.new('RGB',(int(SIZE),int(SIZE)),(12,15,22))
     history=[deque(maxlen=16),deque(maxlen=16)];recent=deque();ei=0
@@ -41,9 +43,13 @@ def render(seed,roles,out,size=SIZE,radius=R):
                 if rr>0:g.ellipse((x-rr,y-rr,x+rr,y+rr),outline=color,width=4)
             else:
                 nx,ny=(1 if x==0 else -1,0) if axis==0 else (0,1 if y==0 else -1);tx,ty=-ny,nx;col=tuple(round(v*min(1,max(.18,(expiry-step)/HZ/2))) for v in col)
-                for offset in (-13,0,13):
-                    cx,cy=x+tx*offset,y+ty*offset;length=27 if offset==0 else 18
-                    g.polygon([(cx-tx*7,cy-ty*7),(cx+nx*length,cy+ny*length),(cx+tx*7,cy+ty*7)],fill=col)
+                if thorn_rules.shape=='single':
+                    verts=triangle((x,y),axis,thorn_rules.length,thorn_rules.half_width)
+                    g.polygon(verts,fill=col,outline=tuple(min(255,v+25) for v in col))
+                else:
+                    for offset in (-13,0,13):
+                        cx,cy=x+tx*offset,y+ty*offset;length=27 if offset==0 else 18
+                        g.polygon([(cx-tx*7,cy-ty*7),(cx+nx*length,cy+ny*length),(cx+tx*7,cy+ty*7)],fill=col)
         if phase=='fight':
             while ei<len(events) and events[ei][0]<=step:recent.append(events[ei]);ei+=1
             while recent and step-recent[0][0]>HZ*.65:recent.popleft()
@@ -79,7 +85,7 @@ def render(seed,roles,out,size=SIZE,radius=R):
         if phase=='fight' and not latch:
             for st,kind,side,px,py,amount in reversed(recent):
                 if kind in cues:status=cues[kind]+(f'  −{amount:g}' if amount else '');color=colors[side];break
-        d.text((328,974),status,font=f56 if phase=='outro' else f30,anchor='mm',fill=color);d.text((328,1042),f'{t:04.1f}s',font=f30,anchor='mm',fill=(177,187,205))
+        d.text((CX,974),status,font=f56 if phase=='outro' else f30,anchor='mm',fill=color);d.text((CX,1042),f'{t:04.1f}s',font=f30,anchor='mm',fill=(177,187,205))
         return im.tobytes()
     with tempfile.TemporaryDirectory() as tmp:
         wav=pathlib.Path(tmp)/'sound.wav';audio(r,wav,len(frames)+INTRO+OUTRO,size)
@@ -94,4 +100,6 @@ def render(seed,roles,out,size=SIZE,radius=R):
             proc.stdin.close();assert proc.wait()==0
     print({k:r[k] for k in ('seed','roles','winner','hp','seconds','finished')})
 if __name__=='__main__':
-    render(int(sys.argv[1]),(sys.argv[2],sys.argv[3]),sys.argv[4],*(map(float,sys.argv[5:7])))
+    import argparse
+    p=argparse.ArgumentParser();p.add_argument('seed',type=int);p.add_argument('first',choices=ROSTER);p.add_argument('second',choices=ROSTER);p.add_argument('out');p.add_argument('size',type=float,nargs='?',default=500);p.add_argument('radius',type=float,nargs='?',default=42.5);p.add_argument('--legacy',action='store_true');p.add_argument('--display',type=int,default=540);p.add_argument('--left',type=int);a=p.parse_args()
+    render(a.seed,(a.first,a.second),a.out,a.size,a.radius,thorn_rules=LEGACY if a.legacy else PRODUCTION,display=a.display,left=a.left)
