@@ -9,3 +9,5 @@ Next: actually execute engine tests and browser smoke test if runtime available;
 Every run read state and relevant files, make persistent progress, verify writes by read-back, report actual results and blockers. Separate from AI Revenue Experiment and Daily Investment Scout.
 
 2026-12-01 manual iteration: independently ran Node tests against reconstructed source; PASS. Ran 20,000 balance battles; see research/balance-baseline.md. BBB 65.05%, GGG 37.85%. Next: add reproducible benchmark and improve tactical differentiation, then rerun baseline. Browser smoke test still outstanding.
+
+Development 04: benchmark src/benchmark.mjs (afca8bd), counter bonus engine (c85e618), UI explanation (97acd03), all read-back verified. Local Node benchmark run on reconstructed source before/after: 20,000 battles each; original spread 27.20 percentage points (BBB 65.05%, GGG 37.85%), revised spread 11.375 (GGB 56.45%, GGS 45.075%); GSB 51.65%, BBB 53.55%, GGG 49.25%. +3 damage cyclic counter G>S>B>G. Next: add targeted counter and replay tests, rerun full suite, browser smoke test, then progression loop. Full regression suite not run this iteration; no browser validation yet.
