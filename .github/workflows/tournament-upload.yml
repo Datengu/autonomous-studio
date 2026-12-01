@@ -1,0 +1,67 @@
+name: Tournament 01 native upload export
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - '.github/workflows/tournament-upload.yml'
+      - 'bounce-arena/**'
+permissions:
+  contents: read
+concurrency:
+  group: tournament-01-native-upload
+  cancel-in-progress: true
+jobs:
+  tournament:
+    if: github.head_ref == 'tournament-hq-export'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Dependencies
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! test -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf; then
+            sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+          fi
+          python -m pip install numpy==2.3.5 Pillow==12.3.0
+      - name: Verify planned tournament and export settings
+        working-directory: bounce-arena
+        run: |
+          python -m unittest -v test_export_quality test_cup_presentation test_victory_finish test_win_chances
+          python - <<'PY'
+          from cup import plan
+          from export_quality import PROFILES,encoding_args
+          p=plan(['Lance','Prism','Orbit','Flail'],36000,count=100,long_form=True)
+          assert [r['seed'] for r in p['rounds']]==[36000,36100,36203],p
+          args=encoding_args(PROFILES['upload'],True)
+          assert '-crf' not in args and args[args.index('-b:v')+1]=='8M'
+          PY
+      - name: Native render and full decode
+        working-directory: bounce-arena
+        run: |
+          python cup.py Lance Prism Orbit Flail tournament-01-upload --start 36000 --count 100 --quality upload
+          ffprobe -v error -show_format -show_streams -of json tournament-01-upload/cup.mp4 > tournament-01-upload/probe.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('tournament-01-upload')
+          m=json.loads((p/'manifest.json').read_text())
+          assert m['status']=='complete' and m['technical']['frames']==sum(r['frames'] for r in m['rounds'])
+          d=json.loads((p/'probe.json').read_text())
+          v=next(s for s in d['streams'] if s['codec_type']=='video')
+          assert (v['width'],v['height'],v['r_frame_rate'])==(1080,1920,'60/1')
+          assert abs(float(d['format']['duration'])-75.571333)<0.05
+          print('Verified native export',v.get('bit_rate'),d['format']['size'])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tournament-01-upload
+          path: |
+            bounce-arena/tournament-01-upload/cup.mp4
+            bounce-arena/tournament-01-upload/manifest.json
+            bounce-arena/tournament-01-upload/probe.json
+          retention-days: 3
+          if-no-files-found: error
