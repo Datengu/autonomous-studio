@@ -6,7 +6,7 @@ export function createRun(seed,picks){
 }
 export function opponent(run){
  let s=(run.seed+Math.imul(run.stage+1,2654435761))>>>0;
- return Array.from({length:3},()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;const u=roster[(s>>>16)%3];return {...u,hp:u.hp+run.stage*4,attack:u.attack+run.stage};});
+ return Array.from({length:3},()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;const u=roster[(s>>>16)%3];return {...u,hp:u.hp+run.stage*2,attack:u.attack+Math.floor(run.stage/2)};});
 }
 export function fight(run){
  if(run.status!=='ready')throw Error('Not ready');
