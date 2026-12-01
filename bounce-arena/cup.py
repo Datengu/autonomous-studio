@@ -31,7 +31,7 @@ def plan(fighters,start,*,count=40,balance=V12,motion=CORRECTED,long_form=False)
             if choice is not None and (not long_form or 20<=choice['seconds']<=40):break
         else:raise RuntimeError(f'no qualifying fight in chapter {i+1}')
         matches.append(dict(choice,chapter=i+1,label=LABELS[i],seed_window=[lo,lo+count-1],attempts=seed-lo+1))
-    return dict(format='curated four-fighter cup',selection_policy='First quality-qualified non-draw in each disjoint seed window; no desired winner filter. Screening can bias results.',entrants=list(fighters),balance=balance.name,motion_version=motion,long_form=long_form,rounds=matches,champion=matches[-1]['winner'])
+    return dict(format='curated four-fighter cup',selection_policy='First quality-qualified non-draw in each disjoint seed window; no desired winner filter. Screening can bias results. Long form requires 20–40 seconds of genuine combat per round.',entrants=list(fighters),balance=balance.name,motion_version=motion,long_form=long_form,rounds=matches,champion=matches[-1]['winner'])
 
 def write_json(path,data):
     tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(data,indent=2)+'\n');tmp.replace(path)
@@ -69,5 +69,5 @@ def build(out,fighters,start,*,count=40,balance=V12,motion=CORRECTED,quality='pr
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('fighters',choices=ROSTER,nargs=4);p.add_argument('out',type=pathlib.Path);p.add_argument('--start',type=int,default=9700);p.add_argument('--count',type=int,default=40);p.add_argument('--balance',choices=BALANCES,default='v12');p.add_argument('--motion',choices=MOTIONS,default=CORRECTED);p.add_argument('--quality',choices=('draft','production'),default='production');p.add_argument('--mock',action='store_true');p.add_argument('--plan-only',action='store_true');a=p.parse_args()
-    if a.plan_only:print(json.dumps(plan(a.fighters,a.start,count=a.count,balance=BALANCES[a.balance],motion=a.motion),indent=2))
+    if a.plan_only:print(json.dumps(plan(a.fighters,a.start,count=a.count,balance=BALANCES[a.balance],motion=a.motion,long_form=True),indent=2))
     else:build(a.out,a.fighters,a.start,count=a.count,balance=BALANCES[a.balance],motion=a.motion,quality=a.quality,mock=a.mock)
