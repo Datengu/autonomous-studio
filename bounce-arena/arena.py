@@ -3,12 +3,14 @@ import math
 import random
 from dataclasses import dataclass, field
 from thorns import LEGACY, ThornRules, triangle, touches
+import expansion as extra
 SIZE=600; R=25; HZ=120; DT=1/HZ; MAX_TIME=75
 ROSTER={
     'Leech': {'color':(255,79,130),'ability':'Latch & drain'},
     'Venom': {'color':(165,238,80),'ability':'Poison thorns'},
     'Orbit': {'color':(169,132,255),'ability':'Rotating blades'},
     'Pulse': {'color':(65,196,255),'ability':'Wall shockwaves'},
+    **extra.NEW_ROSTER,
 }
 SPEED=310
 @dataclass
@@ -23,6 +25,7 @@ class Fighter:
     angle:float=0.
     damage:float=0.
     charge:float=0.
+    ember_cd:float=0.
 
 @dataclass
 class Arena:
@@ -52,6 +55,7 @@ class Arena:
         return actual
     def wall(self,i,axis,wall):
         f=self.fighters[i];f.charge=min(5,f.charge+.5+abs(f.v[axis])/SPEED);p=f.p.copy();p[axis]=wall;self.emit('bounce',i,p)
+        extra.on_wall(self,i,axis,wall,SPEED,HZ)
         if f.role=='Venom' and all(h['owner']!=i or h['kind']!='thorn' or math.dist(p,h['p'])>self.thorn_rules.spacing or self.thorn_rules.spacing==0 for h in self.hazards):
             rules=self.thorn_rules
             expiry=MAX_TIME*HZ+1 if rules.lifetime is None else self.step+round(rules.lifetime*HZ)
@@ -70,7 +74,7 @@ class Arena:
     def advance(self):
         fs=self.fighters
         for i,f in enumerate(fs):
-            f.cooldown=max(0,f.cooldown-DT);f.hazard_cd=max(0,f.hazard_cd-DT);f.angle=(f.angle+3.8*DT)%math.tau
+            f.cooldown=max(0,f.cooldown-DT);f.hazard_cd=max(0,f.hazard_cd-DT);f.angle=(f.angle+3.8*DT)%math.tau;f.ember_cd=max(0,f.ember_cd-DT)
             if f.poison>0:self.hurt(i,self.thorn_rules.poison_rate*min(DT,f.poison),1-i);f.poison=max(0,f.poison-DT)
         if min(f.hp for f in fs)<=0:self.finished=True;return
         self.hazards=[h for h in self.hazards if h['expiry']>self.step]
@@ -86,7 +90,7 @@ class Arena:
                     f.v[j]*=-1
             if ticks<=1:
                 n,_=self.separate()
-                for i,x in enumerate(fs):x.v=[z*SPEED*(1 if i else -1) for z in n]
+                for i,x in enumerate(fs):x.v=[z*extra.speed_for(x,SPEED)*(1 if i else -1) for z in n]
                 f.cooldown=1.;self.latch=None;self.emit('release',owner,f.p)
             else:self.latch=(owner,ticks-1)
         else:
@@ -101,10 +105,11 @@ class Arena:
                 if rel>0:
                     approach=[max(0,sum(f.v[j]*n[j]*(1 if i==0 else -1) for j in range(2))/SPEED) for i,f in enumerate(fs)]
                     for j in range(2):fs[0].v[j]-=rel*n[j];fs[1].v[j]+=rel*n[j]
+                    blocked=extra.on_impact(self,SPEED,approach)
                     for f in fs:
-                        m=math.hypot(*f.v);f.v=[z*SPEED/m for z in f.v] if m>1e-9 else [SPEED,0.]
+                        extra.normalize(f,SPEED)
                     self.emit('impact',0,[(fs[0].p[j]+fs[1].p[j])/2 for j in range(2)])
-                    eligible=[i for i,f in enumerate(fs) if f.role=='Leech' and f.cooldown<=0]
+                    eligible=[i for i,f in enumerate(fs) if f.role=='Leech' and f.cooldown<=0 and i not in blocked]
                     if len(eligible)==2:
                         # The stronger approach and accumulated wall-impact charge win a latch contest.
                         power=[f.charge+2*approach[i] for i,f in enumerate(fs)]
@@ -118,12 +123,17 @@ class Arena:
                             eligible=[]
                     if eligible:
                         i=eligible[0];self.latch=(i,round(1.05*HZ));fs[i].v=[z*.53 for z in fs[i].v];self.emit('latch',i,fs[i].p)
+        extra.leave_trails(self,HZ)
         for i,f in enumerate(fs):
             if f.role=='Orbit' and f.cooldown<=0:
                 for k in (0,math.pi):
                     p=[f.p[0]+(self.radius+31)*math.cos(f.angle+k),f.p[1]+(self.radius+31)*math.sin(f.angle+k)]
                     if math.dist(p,fs[1-i].p)<=self.radius+9:
-                        self.hurt(1-i,14,i,'blade');f.cooldown=.8;break
+                        self.hurt(1-i,14,i,'blade');f.cooldown=.8
+                        if fs[1-i].role=='Ricochet' and not self.latch:
+                            fs[1-i].charge=max(0.,fs[1-i].charge-2.);extra.normalize(fs[1-i],SPEED)
+                            self.emit('discharge',1-i,fs[1-i].p)
+                        break
         # Orbit's blades physically cut hostile wall thorns they touch.
         for i,f in enumerate(fs):
             if f.role=='Orbit':
@@ -148,13 +158,16 @@ class Arena:
         self.hazards=kept
         for h in self.hazards:
             owner=h['owner'];target=1-owner;g=fs[target];dist=math.dist(h['p'],g.p)
-            if h['kind']=='thorn' and g.hazard_cd<=0 and touches(g.p,self.radius,h,self.thorn_rules):
+            if h['kind'] in ('ember','mine'):
+                extra.touch(self,h,dist,HZ)
+            elif h['kind']=='thorn' and g.hazard_cd<=0 and touches(g.p,self.radius,h,self.thorn_rules):
                 rules=self.thorn_rules
                 self.hurt(target,rules.direct,owner,'poison');g.poison=rules.poison_seconds;g.hazard_cd=rules.hit_cooldown
             elif h['kind']=='wave' and not h['hit']:
                 radius=(self.step-h['born'])*DT*330
                 if abs(dist-radius)<=self.radius+4:
                     self.hurt(target,16,owner,'shock');h['hit']=True
+        self.hazards=[h for h in self.hazards if h['expiry']>self.step]
         # Explicit symmetric overtime, not a fictitious shrinking arena.
         t=self.step*DT
         if t>=50:
