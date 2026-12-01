@@ -7,20 +7,21 @@ from session import schedule,plan,build
 
 class Formats(unittest.TestCase):
     def test_schedule(self):
-        for n in (6,8,10):
+        for n in range(6,len(ROSTER)+1):
             roles=list(ROSTER)[:n]
             for seed in range(100):
                 rounds=schedule(roles,seed);pairs=sum(rounds,[])
                 self.assertEqual(len(pairs),n*(n-1)//2)
                 self.assertEqual(set(map(frozenset,pairs)),set(map(frozenset,itertools.combinations(roles,2))))
-                self.assertTrue(all(len(set(sum((list(p) for p in r),[])))==n for r in rounds))
+                self.assertTrue(all(len(set(sum((list(p) for p in r),[])))==2*(n//2) for r in rounds))
                 self.assertTrue(all(not set(a)&set(b) for a,b in zip(pairs,pairs[1:])))
                 counts=collections.Counter(p[0] for p in pairs)
-                self.assertTrue(all(counts[k] in (n//2-1,n//2) for k in roles))
+                self.assertTrue(all(counts[k] in ((n-1)//2,n//2) for k in roles))
 
     def test_real_plans(self):
-        a=plan(tuple(ROSTER),10000,schedule_seed=21)
-        self.assertEqual(a,plan(tuple(ROSTER),10000,schedule_seed=21))
+        roles=tuple(ROSTER)[:10]
+        a=plan(roles,10000,schedule_seed=21)
+        self.assertEqual(a,plan(roles,10000,schedule_seed=21))
         self.assertEqual(len(a['matches']),45)
         self.assertEqual(len(set(x['seed'] for x in a['matches'])),45)
         for x in a['matches']:
@@ -47,7 +48,7 @@ class Formats(unittest.TestCase):
 
     def test_bad_requests(self):
         with self.assertRaises(ValueError):schedule(tuple(ROSTER)[:4],0)
-        with self.assertRaises(ValueError):schedule(tuple(ROSTER)[:7],0)
+        with self.assertRaises(ValueError):schedule(tuple(ROSTER)[:5],0)
         with self.assertRaises(ValueError):cup_plan(('Fuse','Fuse','Ember','Scatter'),0)
         with patch('cup.candidate',return_value=None):
             with self.assertRaises(RuntimeError):cup_plan(('Fuse','Pulse','Ember','Scatter'),0,count=2)
@@ -62,14 +63,14 @@ class Formats(unittest.TestCase):
         def fake_verify(path,expected,quality):
             return dict(seconds=expected,bytes=path.stat().st_size,sha256=path.read_bytes().hex())
         with tempfile.TemporaryDirectory() as tmp,patch('session.render',fake_render),patch('session.verify_video',fake_verify):
-            path=pathlib.Path(tmp);kw=dict(schedule_seed=21,limit=2,quality='draft',render_limit=1)
-            a=build(path,tuple(ROSTER),10000,**kw);self.assertEqual(a['status'],'partial')
+            path=pathlib.Path(tmp);roles=tuple(ROSTER)[:10];kw=dict(schedule_seed=21,limit=2,quality='draft',render_limit=1)
+            a=build(path,roles,10000,**kw);self.assertEqual(a['status'],'partial')
             first=path/'match-001.mp4';stamp=first.stat().st_mtime_ns;blob=first.read_bytes()
-            b=build(path,tuple(ROSTER),10000,**kw);self.assertEqual(b['status'],'complete')
+            b=build(path,roles,10000,**kw);self.assertEqual(b['status'],'complete')
             self.assertEqual(first.stat().st_mtime_ns,stamp);self.assertEqual(first.read_bytes(),blob)
             self.assertEqual(rendered,[10000,10040]);self.assertEqual((path/'playlist.m3u').read_text().count('#EXTINF:'),2)
-            with self.assertRaises(ValueError):build(path,tuple(ROSTER),10001,**kw)
+            with self.assertRaises(ValueError):build(path,roles,10001,**kw)
             first.write_bytes(b'corrupt')
-            with self.assertRaises(ValueError):build(path,tuple(ROSTER),10000,**kw)
+            with self.assertRaises(ValueError):build(path,roles,10000,**kw)
 
 if __name__=='__main__':unittest.main()
