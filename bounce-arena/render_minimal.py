@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scaled_draw import ScaledDraw
 from video_presentation import PRESENTATIONS,timing,palette,fit_font,bright,body_color,flame,hit_sparks
-from balance import BALANCES,V8
+from balance import BALANCES,V12
 from contact import MOTIONS,CORRECTED
 from arena import simulate, ROSTER, SIZE, R, HZ, FUSE_RADIUS
 from thorns import LEGACY, PRODUCTION, triangle
@@ -29,7 +29,7 @@ def audio(r,path,nframes,size=SIZE,*,intro_frames=INTRO):
         if n>0:a[pos:pos+n]+=z[:n,None]*np.array([math.sqrt((1-pan)/2),math.sqrt((1+pan)/2)])
     a*=min(2,.84/max(.001,float(np.max(np.abs(a)))))
     with wave.open(str(path),'wb') as w:w.setparams((2,2,sr,0,'NONE','not compressed'));w.writeframes((a*32767).astype('<i2').tobytes())
-def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnation=True,display=600,left=28,quality="production",balance=V8,motion=CORRECTED,chapter=None,final_chapter=False,presentation="classic",outro_label=None):
+def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnation=True,display=600,left=28,quality="production",balance=V12,motion=CORRECTED,chapter=None,final_chapter=False,presentation="classic",outro_label=None):
     intro_frames,outro_frames=timing(presentation);vivid=presentation=="vivid"
     SIZE,R=size,radius
     DISPLAY=int(display);X=(W-DISPLAY)//2 if left is None else int(left);CX=X+DISPLAY//2
@@ -255,5 +255,5 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
     print({k:r[k] for k in ('seed','roles','winner','hp','seconds','finished')})
 if __name__=='__main__':
     import argparse
-    p=argparse.ArgumentParser();p.add_argument('seed',type=int);p.add_argument('first',choices=ROSTER);p.add_argument('second',choices=ROSTER);p.add_argument('out');p.add_argument('size',type=float,nargs='?',default=500);p.add_argument('radius',type=float,nargs='?',default=42.5);p.add_argument('--legacy',action='store_true');p.add_argument('--display',type=int,default=600);p.add_argument('--left',type=int);p.add_argument('--original-motion',action='store_true');p.add_argument('--quality',choices=('draft','production'),default='production');p.add_argument('--balance',choices=BALANCES,default='v8');p.add_argument('--motion',choices=MOTIONS,default=CORRECTED);p.add_argument('--presentation',choices=PRESENTATIONS,default='classic');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('seed',type=int);p.add_argument('first',choices=ROSTER);p.add_argument('second',choices=ROSTER);p.add_argument('out');p.add_argument('size',type=float,nargs='?',default=500);p.add_argument('radius',type=float,nargs='?',default=42.5);p.add_argument('--legacy',action='store_true');p.add_argument('--display',type=int,default=600);p.add_argument('--left',type=int);p.add_argument('--original-motion',action='store_true');p.add_argument('--quality',choices=('draft','production'),default='production');p.add_argument('--balance',choices=BALANCES,default='v12');p.add_argument('--motion',choices=MOTIONS,default=CORRECTED);p.add_argument('--presentation',choices=PRESENTATIONS,default='classic');a=p.parse_args()
     render(a.seed,(a.first,a.second),a.out,a.size,a.radius,thorn_rules=LEGACY if a.legacy else PRODUCTION,anti_stagnation=not a.original_motion,display=a.display,left=(28 if a.display==600 else None) if a.left is None else a.left,quality=a.quality,balance=BALANCES[a.balance],motion=a.motion,presentation=a.presentation)
