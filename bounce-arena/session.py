@@ -11,13 +11,18 @@ from cup import write_json
 
 def schedule(order,seed):
     """Circle-method schedule: each pair once, no consecutive repeated fighter."""
-    if len(order)<6 or len(order)%2 or len(set(order))!=len(order) or any(x not in ROSTER for x in order):
-        raise ValueError('an even number of distinct roster fighters, at least six')
+    if len(order)<6 or len(set(order))!=len(order) or any(x not in ROSTER for x in order):
+        raise ValueError('at least six distinct roster fighters')
     ring=list(order);rng=random.Random(seed);rng.shuffle(ring);rounds=[];prev=set()
+    odd=len(ring)%2;order_index={role:i for i,role in enumerate(ring)}
+    if odd:ring.append(None)
     # Alternating home/away orientation in circle method.
     for j in range(len(ring)-1):
         pairs=[(ring[k],ring[-1-k]) if (k==0 and j%2==0) or (k>0 and k%2==0) else (ring[-1-k],ring[k]) for k in range(len(ring)//2)]
         # The fixed player alternates sides. Other positions rotate through the ring.
+        pairs=[p for p in pairs if None not in p]
+        if odd:
+            n=len(order_index);pairs=[(a,b) if (order_index[b]-order_index[a])%n<=n//2 else (b,a) for a,b in pairs]
         rng.shuffle(pairs)
         if prev:
             idx=next((i for i,p in enumerate(pairs) if not prev.intersection(p)),None)
