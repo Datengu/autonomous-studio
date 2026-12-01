@@ -12,11 +12,12 @@ ROSTER={
     'Orbit': {'color':(169,132,255),'ability':'Rotating blades'},
     'Pulse': {'color':(65,196,255),'ability':'Wall shockwaves'},
     **extra.NEW_ROSTER,
-    'Rebound': {'color':(240,220,100),'ability':'Bouncing shots'},
-    'Scatter': {'color':(245,145,210),'ability':'Wall-triggered spread'},
-    'Fuse': {'color':(255,105,75),'ability':'Timed blast'},
+    'Rebound': {'color':(190,232,255),'ability':'Bouncing shots'},
+    'Scatter': {'color':(232,120,224),'ability':'Wall-triggered spread'},
+    'Fuse': {'color':(255,85,85),'ability':'Timed blast'},
 }
 SPEED=310
+FUSE_PERIOD=270; FUSE_RADIUS=195.; FUSE_DAMAGE=22.
 @dataclass
 class Fighter:
     role:str
@@ -31,6 +32,9 @@ class Fighter:
     charge:float=0.
     ember_cd:float=0.
     last_wall:dict=field(default_factory=dict)
+    fuse_due:int=FUSE_PERIOD
+    fuse_born:int=0
+    last_shot:int=-10000
 
 @dataclass
 class Arena:
@@ -53,6 +57,8 @@ class Arena:
         rng=random.Random(self.seed)
         angles=[rng.uniform(-math.pi/3,math.pi/3),rng.uniform(2*math.pi/3,4*math.pi/3)]
         self.fighters=[Fighter(role,[z*(self.size/SIZE) for z in p],[SPEED*math.cos(a),SPEED*math.sin(a)],angle=rng.uniform(0,math.tau)) for role,p,a in zip(self.roles,((140.,170.),(460.,430.)),angles)]
+        for f in self.fighters:
+            if f.role=='Fuse':f.fuse_due=rng.randint(220,300)
     def emit(self,kind,side,p,amount=0):
         self.events.append((self.step,kind,side,round(p[0],3),round(p[1],3),round(amount,4)))
     def hurt(self,target,amount,owner,kind=None):
@@ -63,7 +69,7 @@ class Arena:
     def wall(self,i,axis,wall):
         f=self.fighters[i];f.charge=min(5,f.charge+.5+abs(f.v[axis])/SPEED);p=f.p.copy();p[axis]=wall;self.emit('bounce',i,p)
         extra.on_wall(self,i,axis,wall,SPEED,HZ)
-        if f.role=='Scatter':self.fire(i,(-.35,0,.35),4.,0,240)
+        if f.role=='Scatter' and self.step-f.last_shot>=30:self.fire(i,(-.36,0,.36),3.85,0,240)
         if self.anti_stagnation:
             speed=math.hypot(*f.v); tangent=1-axis
             previous=f.last_wall.get((axis,wall)); f.last_wall[(axis,wall)]=p[tangent]
@@ -84,20 +90,27 @@ class Arena:
         for p in shots.launch(i,f.p,self.fighters[1-i].p,self.radius,angles,damage=damage,bounces=bounces,lifetime=lifetime):
             p.p=[max(p.radius,min(self.size-p.radius,z)) for z in p.p]
             self.projectiles.append(p)
+        f.last_shot=self.step
         self.emit('shot',i,f.p)
     def ranged(self):
+        # Collect attacks before applying damage so simultaneous lethal hits trade fairly.
+        attacks=[]
         for i,f in enumerate(self.fighters):
             if f.hp<=0:continue
             if f.role=='Rebound' and self.step%180==0:self.fire(i,(0.,),8.,3,480)
-            if f.role=='Fuse' and self.step%360==359:
+            if f.role=='Fuse' and self.step>=f.fuse_due:
                 self.emit('fuse',i,f.p)
-                if math.dist(f.p,self.fighters[1-i].p)<=150+self.radius:self.hurt(1-i,19,i,'fuse_hit')
+                f.fuse_born=self.step;f.fuse_due=self.step+FUSE_PERIOD
+                if math.dist(f.p,self.fighters[1-i].p)<=FUSE_RADIUS+self.radius:attacks.append((i,FUSE_DAMAGE,'fuse_hit'))
         kept=[]
         for p in self.projectiles:
+            prior=p.bounces
             hit,alive=shots.advance(p,self.size,DT,self.fighters[1-p.owner].p,self.radius)
-            if hit:self.hurt(1-p.owner,p.damage,p.owner,'shot_hit')
+            if prior>p.bounces>=0:self.emit('shot_bounce',p.owner,p.p)
+            if hit:attacks.append((p.owner,p.damage,'shot_hit'))
             if alive:kept.append(p)
         self.projectiles=kept
+        for owner,damage,kind in attacks:self.hurt(1-owner,damage,owner,kind)
     def separate(self):
         a,b=self.fighters;dx=b.p[0]-a.p[0];dy=b.p[1]-a.p[1];d=math.hypot(dx,dy)
         n=(dx/d,dy/d) if d>1e-9 else (1.,0.)
@@ -211,7 +224,7 @@ class Arena:
             for i in range(2):self.hurt(i,(2+(t-50)*.65)*DT,None)
         if min(f.hp for f in fs)<=1e-8:self.finished=True
     def snapshot(self):
-        return (self.step,tuple(tuple(f.p) for f in self.fighters),tuple(f.hp for f in self.fighters),tuple((h['kind'],h['owner'],tuple(h['p']),h['axis'],h['born'],h['expiry']) for h in self.hazards)+tuple(('projectile',p.owner,tuple(p.p),0,self.step,self.step+p.remaining) for p in self.projectiles),self.latch,tuple(f.poison for f in self.fighters),tuple(f.angle for f in self.fighters))
+        return (self.step,tuple(tuple(f.p) for f in self.fighters),tuple(f.hp for f in self.fighters),tuple((h['kind'],h['owner'],tuple(h['p']),h['axis'],h['born'],h['expiry']) for h in self.hazards)+tuple(('projectile',p.owner,tuple(p.p),0,self.step,self.step+p.remaining) for p in self.projectiles)+tuple(('fuse_charge',i,tuple(f.p),0,f.fuse_born,f.fuse_due) for i,f in enumerate(self.fighters) if f.role=='Fuse'),self.latch,tuple(f.poison for f in self.fighters),tuple(f.angle for f in self.fighters))
 
 def simulate(seed,roles=('Leech','Venom'),capture=False,*,size=SIZE,radius=R,thorn_rules=LEGACY,anti_stagnation=True):
     a=Arena(seed,tuple(roles),size,radius,thorn_rules,anti_stagnation);frames=[]
