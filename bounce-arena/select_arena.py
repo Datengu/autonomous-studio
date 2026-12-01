@@ -47,7 +47,7 @@ def candidate(seed, roles, *, size=500, radius=42.5, thorn_rules=PRODUCTION,anti
     if style!='demolition' and min(r['damage'])<15:return None
     if style=='demolition' and r['damage'][w]<85:return None
     deficit=max(state[2][1-w]-state[2][w] for state in r['frames'])
-    ability_count=sum(counts[k] for k in ('blade','shock','latch','poison','clash','cut','shatter','burn','blast','ram','shot_hit','fuse_hit','flail_hit','echo_hit','silk_hit'))
+    ability_count=sum(counts[k] for k in ('blade','shock','latch','poison','clash','cut','shatter','burn','blast','ram','shot_hit','fuse_hit','flail_hit','echo_hit','silk_hit','boom_hit','mini_hit'))
     # Heuristic only: no viewership or retention claims. Prefer close active fights under 50s.
     score=(1-hp/100)+max(0,deficit)/100+min(ability_count,20)*.025-abs(duration-28)/70
     if duration>=50:score-=.35
