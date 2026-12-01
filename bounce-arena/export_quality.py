@@ -16,6 +16,7 @@ class ExportProfile:
 PROFILES = {
     'draft': ExportProfile(1., 1., 0, 'ultrafast', 20, 128),
     'production': ExportProfile(1.5, 1.5, 2, 'fast', 16, 128),
+    'upload': ExportProfile(1.5, 1.5, 2, 'medium', 10, 256),
     'master': ExportProfile(1.5, 3., 3, 'slow', 11, 256),
 }
 
@@ -46,4 +47,7 @@ def encoding_args(profile, master=False):
         args += ['-vf', 'scale=out_color_matrix=bt709:out_range=tv',
                  '-colorspace', 'bt709', '-color_primaries', 'bt709',
                  '-color_trc', 'bt709', '-color_range', 'tv']
+    if profile == PROFILES['upload']:
+        i = args.index('-crf')
+        args[i:i+2] = ['-b:v', '8M', '-maxrate', '12M', '-bufsize', '16M']
     return args + ['-c:a', 'aac', '-b:a', f'{profile.audio_kbps}k', '-movflags', '+faststart']
