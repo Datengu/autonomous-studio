@@ -69,17 +69,20 @@ def advance(a,dt):
                 a.emit('thrust' if lance else 'prism',i,f.p)
             if 0<=a.step-s.born<active:
                 angle=math.atan2(f.v[1],f.v[0]) if lance else s.angle+1.7*(a.step-s.born)/active
+                # A latched spear fighter can brace against the holder, at reduced damage.
+                held=lance and a.balance.lance_guard>0 and a.latch and a.latch[0]!=i
+                if held:angle=math.atan2(g.p[1]-f.p[1],g.p[0]-f.p[0])
                 p=endpoint(f.p,angle,a.radius, a.size);q=endpoint(f.p,angle,a.radius+(LANCE_REACH if lance else PRISM_REACH),a.size)
                 if not s.hit and segment_distance(g.p,p,q)<=a.radius+(LANCE_WIDTH if lance else PRISM_WIDTH):
-                    attacks.append((i,LANCE_DAMAGE if lance else PRISM_DAMAGE,'lance_hit' if lance else 'prism_hit'));s.hit=True
+                    attacks.append((i,LANCE_DAMAGE*(a.balance.lance_guard if held else 1.) if lance else PRISM_DAMAGE,'lance_hit' if lance else 'prism_hit'));s.hit=True
                 s.marks.append(('lance_beam' if lance else 'prism_beam',i,p,q,a.step,a.step+1))
         elif f.role=='Sentinel':
             if a.step>=s.next_action:
-                s.next_action=a.step+TURRET_PERIOD;s.born=a.step;s.turret=tuple(f.p);s.next_shot=a.step+36;a.emit('deploy',i,f.p)
+                s.next_action=a.step+a.balance.turret_period;s.born=a.step;s.turret=tuple(f.p);s.next_shot=a.step+36;a.emit('deploy',i,f.p)
             if s.turret is not None and a.step>=s.born+TURRET_LIFE:s.turret=None
             if s.turret is not None and a.step>=s.next_shot:
                 s.next_shot+=TURRET_SHOT
-                for p in launch(i,s.turret,g.p,TURRET_R,damage=TURRET_DAMAGE,bounces=0,lifetime=240):
+                for p in launch(i,s.turret,g.p,TURRET_R,damage=a.balance.turret_damage,bounces=0,lifetime=240):
                     p.p=[max(p.radius,min(a.size-p.radius,z)) for z in p.p];a.projectiles.append(p)
                 a.emit('turret_shot',i,s.turret)
     for i,damage,kind in attacks:a.hurt(1-i,damage,i,kind)
