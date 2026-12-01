@@ -1,4 +1,4 @@
-"""Standalone deterministic projectile mechanics; integration pending."""
+"""Deterministic projectile motion shared by ranged fighters."""
 import math
 from dataclasses import dataclass
 
