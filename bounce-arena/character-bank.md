@@ -1,9 +1,9 @@
 # Bounce Arena character design bank
 
-80 provisional concepts; not implemented or balanced. Existing Leech, Venom, Orbit, Pulse excluded. All fighters need independent damage (including reactive concepts: provide a reliable baseline attack or autonomous charge, never depend exclusively on enemy attacks). Avoid redundant mechanics, keep visible hitboxes aligned, use deterministic physics and original art. Prioritize Laser, Ember, Ricochet, Flail, Rebound, Echo; test individually before expanding. Names provisional, no clearance. 
+80 provisional concepts; not implemented or balanced. Existing Leech, Venom, Orbit, Pulse excluded. All fighters need independent damage (including reactive concepts: provide a reliable baseline attack or autonomous charge, never depend exclusively on enemy attacks). Avoid redundant mechanics, keep visible hitboxes aligned, use deterministic physics and original art. Prioritize Constellation, Ember, Ricochet, Flail, Rebound, Echo; test individually before expanding. Names provisional, no clearance. 
 
 ## Battlefield control
-- Laser: wall-impact beams
+- Constellation (see experimental category): spatial accumulation alternative; Laser retired to avoid copying
 - Ember: burning trail
 - Frost: damaging ice patches
 - Miner: explosive wall mines
@@ -97,3 +97,6 @@
 - Fuse: repeating countdown explosion
 - Domino: explosive chain reactions
 - Constellation: linked damaging nodes
+
+### Originality requirement
+Owner explicitly rejects copying the reference Laser character. Retire Laser as an implementation candidate; do not recreate its wall-to-wall beam attack under a cosmetic rename. Draw inspiration from spatial hazard accumulation instead: Weaver breakable slowing silk threads, Constellation enclosed-area periodic damage, Faultline branching erupting cracks, Echo delayed damaging movement replay. Prioritize distinct mechanics and original visual identity; review existing Leech/Venom for differentiation as well. Concepts only, not implemented.
