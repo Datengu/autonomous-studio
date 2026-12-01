@@ -2,7 +2,7 @@
 import json, math, subprocess, sys, tempfile, pathlib
 from PIL import Image, ImageDraw, ImageFont
 from audio import write_soundtrack
-from timing import FPS, INTRO_FRAMES, ATTACK_FRAMES, IMPACT_FRAME, OUTRO_FRAMES
+from timing import FPS, INTRO_FRAMES, IMPACT_FRAME, OUTRO_FRAMES, timeline
 r=json.load(open(sys.argv[1])); out=sys.argv[2]
 w,h=720,1280
 font=lambda n:ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',n)
@@ -30,7 +30,7 @@ audio_dir=tempfile.TemporaryDirectory()
 audio_path=pathlib.Path(audio_dir.name)/'effects.wav'
 write_soundtrack(r,audio_path)
 p=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s',f'{w}x{h}','-r',str(FPS),'-i','-','-i',str(audio_path),'-c:v','libx264','-preset','fast','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart',out],stdin=subprocess.PIPE)
-def frame(e=None,t=0,phase='battle'):
+def frame(e=None,t=0,phase='battle',beat=None,step=0):
     im=Image.new('RGB',(w,h),'#101725');d=ImageDraw.Draw(im)
     d.rounded_rectangle((20,225,700,1010),24,fill='#1b2a40',outline='#40536b',width=2)
     for y in (480,705):d.line((40,y,680,y),fill='#30435a',width=2)
@@ -44,30 +44,37 @@ def frame(e=None,t=0,phase='battle'):
         if hp:d.rectangle((x-130,180,x-130+260*hp/totals[side],196),fill=color)
         d.text((x,210),f'{hp} HP',font=s,anchor='mm',fill=color)
     if e:
-        ax,ay=pos(e['from']);tx,ty=pos(e['to']);q=min(1,t*2);px=ax+(tx-ax)*q;py=ay+(ty-ay)*q
+        ax,ay=pos(e['from']);tx,ty=pos(e['to']);q=min(1,step/IMPACT_FRAME);px=ax+(tx-ax)*q;py=ay+(ty-ay)*q
         d.line((ax,ay,tx,ty),fill='#58718d',width=3);d.ellipse((px-13,py-13,px+13,py+13),fill='#ffe5ad')
     for key,u in units.items():
         side=int(key[0]);x,y=pos(key);color=colors[side] if u['hp'] else '#555b66'
         if e and key==e['from']:x+=(1 if side==0 else -1)*30*math.sin(math.pi*t)
-        if e and key==e['to']:x+=9*math.sin(t*math.pi*5)*(1-t)
+        if e and key==e['to'] and step>=IMPACT_FRAME:x+=9*math.sin(t*math.pi*5)*(1-t)
         creature(d,x,y,u,color)
         d.text((x,y+78),u['name'].upper(),font=s,anchor='mm',fill=color)
         d.rectangle((x-100,y+95,x+100,y+108),fill='#101725')
         if u['hp']:d.rectangle((x-100,y+95,x-100+200*u['hp']/u['maxhp'],y+108),fill=color)
         d.text((x,y+126),f"{u['hp']} / {u['maxhp']} HP",font=s,anchor='mm',fill='white')
-        if e and key==e['to'] and t>=.5:d.text((x+(90 if side==0 else -90),y-20-40*t),f"−{e['damage']}",font=b,anchor='mm',fill='#ffbd80',stroke_width=3,stroke_fill='#101725')
+        if e and key==e['to'] and step>=IMPACT_FRAME:
+            progress=(step-IMPACT_FRAME)/max(1,beat['frames']-IMPACT_FRAME-1)
+            for j in range(8):
+                angle=j*math.pi/4;radius=48+progress*55;px=x+math.cos(angle)*radius;py=y+math.sin(angle)*radius
+                d.ellipse((px-3,py-3,px+3,py+3),fill='#ffe5ad')
+            d.text((x+(90 if side==0 else -90),y-20-40*progress),f"−{e['damage']}",font=b,anchor='mm',fill='#ffbd80',stroke_width=3,stroke_fill='#101725')
     msg=f"ROUND {e['round']+1}" if e else ('WHO WILL SURVIVE?' if phase=='intro' else r['winner'].upper()+' WINS')
     d.text((360,1080),msg,font=b,anchor='mm',fill='white')
     sub=units[e['from']]['name']+' attacks '+units[e['to']]['name'] if e else ('Pick your side' if phase=='intro' else f"{r['rounds']} rounds · {len(r['events'])} attacks")
-    d.text((360,1140),sub,font=f,anchor='mm',fill='#a8bbd5');d.text((360,1230),f"BATTLE #{r['seed']:04d}",font=s,anchor='mm',fill='#7891aa')
+    d.text((360,1140),sub,font=f,anchor='mm',fill='#a8bbd5')
+    if beat and beat['cue'] and step>=IMPACT_FRAME:d.text((360,1190),beat['cue'],font=f,anchor='mm',fill='#ffbd80')
+    d.text((360,1230),f"BATTLE #{r['seed']:04d}",font=s,anchor='mm',fill='#7891aa')
     return im.tobytes()
 try:
     intro=frame(phase='intro')
     for _ in range(INTRO_FRAMES):p.stdin.write(intro)
-    for e in r['events']:
-        for i in range(ATTACK_FRAMES):
-            if i==IMPACT_FRAME:units[e['to']]['hp']-=e['damage']
-            p.stdin.write(frame(e,i/(ATTACK_FRAMES-1)))
+    for e,beat in zip(r['events'],timeline(r)):
+        for i in range(beat['frames']):
+            if i==beat['impact']:units[e['to']]['hp']-=e['damage']
+            p.stdin.write(frame(e,i/(beat['frames']-1),beat=beat,step=i))
     end=frame(phase='end')
     for _ in range(OUTRO_FRAMES):p.stdin.write(end)
 finally:
