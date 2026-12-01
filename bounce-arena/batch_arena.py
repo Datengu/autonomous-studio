@@ -13,7 +13,7 @@ from balance import BALANCES,V12
 def verify_video(path,expected,quality="production"):
     info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json',str(path)]))
     v=next(s for s in info['streams'] if s['codec_type']=='video');a=next(s for s in info['streams'] if s['codec_type']=='audio')
-    assert (v['codec_name'],v['width'],v['height'],v['r_frame_rate'])==('h264',*((1080,1920) if quality=='production' else (720,1280)),'60/1')
+    assert (v['codec_name'],v['width'],v['height'],v['r_frame_rate'])==('h264',*((720,1280) if quality=='draft' else (1080,1920)),'60/1')
     assert (a['codec_name'],a['channels'],int(a['sample_rate']))==('aac',2,48000)
     duration=float(info['format']['duration']);assert abs(duration-expected)<=1/FPS+.01,(duration,expected)
     subprocess.run(['ffmpeg','-v','error','-xerror','-i',str(path),'-f','null','-'],check=True)
