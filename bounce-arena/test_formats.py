@@ -2,6 +2,9 @@
 import collections,itertools,json,pathlib,tempfile,unittest
 from unittest.mock import patch
 from arena import ROSTER
+from contact import LEGACY
+from balance import V6
+from source_version import fingerprint
 from cup import plan as cup_plan
 from session import schedule,plan,build
 
@@ -63,13 +66,15 @@ class Formats(unittest.TestCase):
         def fake_verify(path,expected,quality):
             return dict(seconds=expected,bytes=path.stat().st_size,sha256=path.read_bytes().hex())
         with tempfile.TemporaryDirectory() as tmp,patch('session.render',fake_render),patch('session.verify_video',fake_verify):
-            path=pathlib.Path(tmp);roles=tuple(ROSTER)[:10];kw=dict(schedule_seed=21,limit=2,quality='draft',render_limit=1)
+            path=pathlib.Path(tmp);roles=tuple(ROSTER)[:10];kw=dict(schedule_seed=21,limit=2,quality='draft',render_limit=1,motion=LEGACY,balance=V6)
             a=build(path,roles,10000,**kw);self.assertEqual(a['status'],'partial')
             first=path/'match-001.mp4';stamp=first.stat().st_mtime_ns;blob=first.read_bytes()
             b=build(path,roles,10000,**kw);self.assertEqual(b['status'],'complete')
             self.assertEqual(first.stat().st_mtime_ns,stamp);self.assertEqual(first.read_bytes(),blob)
             self.assertEqual(rendered,[10000,10040]);self.assertEqual((path/'playlist.m3u').read_text().count('#EXTINF:'),2)
             with self.assertRaises(ValueError):build(path,roles,10001,**kw)
+            with patch('session.fingerprint',return_value='changed'):
+                with self.assertRaisesRegex(ValueError,'source changed'):build(path,roles,10000,**kw)
             first.write_bytes(b'corrupt')
             with self.assertRaises(ValueError):build(path,roles,10000,**kw)
 
