@@ -8,7 +8,7 @@
 <h1>Evolution Arena</h1><p>Draft three creatures. Watch the battle. Try another strategy. Counter bonus: Guardians beat Strikers, Strikers beat Brawlers, Brawlers beat Guardians (+3 damage).</p>
 <section><div class="teams"><div><h2>Blue draft</h2><div id="draft0"></div></div><div><h2>Red draft</h2><div id="draft1"></div></div></div>
 <label>Battle seed <input id="seed" type="number" min="0" max="4294967295" step="1" value="42"></label>
-<div class="controls"><button id="start">Fight</button><button id="pause" disabled>Pause</button><button id="step" disabled>Step</button><button id="finish" disabled>Skip replay</button></div></section>
+<div class="controls"><button id="daily">Today’s challenge</button><button id="start">Fight</button><button id="pause" disabled>Pause</button><button id="step" disabled>Step</button><button id="finish" disabled>Skip replay</button></div><p id="dailyinfo" role="status"></p></section>
 <section><div id="result" role="status">Ready</div><div class="teams"><div id="arena0"></div><div id="arena1"></div></div><div id="log" aria-label="Battle log"></div></section>
 <script type="module">
 import {simulate} from './src/engine.mjs';
@@ -59,7 +59,17 @@ $('finish').onclick=()=>{stop();while(cursor<battle.events.length)advance(false)
 <section><h2>Tournament</h2><p>Win three battles. After each victory, upgrade a survivor. All creatures recover between rounds.</p><p id="scout" role="status">Opening opponent loading…</p><button id="newrun">Start tournament using blue draft</button><button id="runfight" disabled>Fight next round</button><div id="runstatus" role="status"></div><div id="rewards" class="controls"></div><pre id="runlog" style="white-space:pre-wrap"></pre></section>
 <script type="module">
 import {createRun,opponent,fight,upgrade} from './src/tournament.mjs';
-const $=id=>document.getElementById(id);let run;let busy=false;
+import {dailySeed,challengeResult,bestResult} from './src/challenge.mjs';
+const $=id=>document.getElementById(id);let run;let busy=false;let runDay=null;
+const today=()=>new Date().toISOString().slice(0,10);
+const recordKey=day=>'evolution-arena-v1:daily:'+day;
+function readBest(day){try{return JSON.parse(localStorage.getItem(recordKey(day)));}catch{return null;}}
+function dailyInfo(){
+ const day=today(),best=readBest(day);
+ $('dailyinfo').textContent='Daily challenge · '+day+' UTC'+(best&&Number.isInteger(best.score)?' · Local best: '+best.score:' · No completed attempt yet');
+}
+$('daily').onclick=()=>{$('seed').value=String(dailySeed(today()));scout();dailyInfo();$('runstatus').textContent=run&&run.status==='ready'?'Daily seed selected. Start a new tournament to use it.':'Daily seed selected. Scout, draft and start a tournament.';};
+dailyInfo();
 function scout(){
  try{const preview=createRun($('seed').valueAsNumber,[0,1,2]);$('scout').textContent='Opening opponent: '+opponent(preview).map(u=>u.name).join(' · ')+' — adjust the blue draft above.';}
  catch{$('scout').textContent='Enter a valid battle seed to scout the opening opponent.';}
@@ -73,6 +83,6 @@ function show(){
  if(!busy&&run.status==='reward')for(const slot of run.survivors)for(const kind of ['hp','attack']){
  const b=document.createElement('button');b.textContent='Slot '+(slot+1)+' +'+(kind==='hp'?'10 HP':'3 ATK');b.onclick=()=>{run=upgrade(run,slot,kind);show();};$('rewards').append(b);}
 }
-$('newrun').onclick=()=>{try{run=createRun($('seed').valueAsNumber,[0,1,2].map(i=>Number($('pick0'+i).value)));show();}catch(e){$('runstatus').textContent=e.message;}};
-$('runfight').onclick=()=>{if(busy)return;const result=fight(run);busy=true;show();$('newrun').disabled=true;$('start').disabled=true;document.dispatchEvent(new CustomEvent('tournament-replay',{detail:{battle:result.battle,teams:[run.team,result.enemy],done:()=>{run=result.run;busy=false;$('newrun').disabled=false;$('start').disabled=false;show();$('runlog').textContent+='\nBattle result: '+result.battle.winner+' · '+result.battle.rounds+' rounds';}}}));};
+$('newrun').onclick=()=>{try{run=createRun($('seed').valueAsNumber,[0,1,2].map(i=>Number($('pick0'+i).value)));runDay=run.seed===dailySeed(today())?today():null;show();}catch(e){$('runstatus').textContent=e.message;}};
+$('runfight').onclick=()=>{if(busy)return;const result=fight(run);busy=true;show();$('newrun').disabled=true;$('start').disabled=true;$('daily').disabled=true;document.dispatchEvent(new CustomEvent('tournament-replay',{detail:{battle:result.battle,teams:[run.team,result.enemy],done:()=>{run=result.run;busy=false;$('newrun').disabled=false;$('start').disabled=false;$('daily').disabled=false;show();$('runlog').textContent+='\nBattle result: '+result.battle.winner+' · '+result.battle.rounds+' rounds';if(runDay&&['won','lost'].includes(run.status)){const record=challengeResult(runDay,run,result.battle,result.enemy);const best=bestResult(readBest(runDay),record);try{localStorage.setItem(recordKey(runDay),JSON.stringify(best));}catch{}dailyInfo();$('runlog').textContent+='\nDaily score: '+record.score+' · '+record.wins+'/3 victories';}}}}));};
 </script></html>
