@@ -15,7 +15,7 @@ def verify_video(path,expected):
     subprocess.run(['ffmpeg','-v','error','-xerror','-i',str(path),'-f','null','-'],check=True)
     return dict(seconds=duration,bytes=path.stat().st_size,sha256=hashlib.sha256(path.read_bytes()).hexdigest())
 
-def batch(out,roles,start,count,top,*,size=500,radius=42.5,thorn_rules=PRODUCTION,display=540,left=None,mock=False):
+def batch(out,roles,start,count,top,*,size=500,radius=42.5,thorn_rules=PRODUCTION,display=600,left=28,mock=False):
     if not 1<=top<=5:raise ValueError('top must be 1–5')
     selected=rank(roles,start,count,size=size,radius=radius,thorn_rules=thorn_rules)[:top]
     if len(selected)!=top:raise RuntimeError('Not enough qualifying fights')
@@ -35,5 +35,5 @@ def batch(out,roles,start,count,top,*,size=500,radius=42.5,thorn_rules=PRODUCTIO
     print(f'PASS: {len(manifest)} videos, full decode and deterministic replay verification')
     return manifest
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('first',choices=ROSTER);p.add_argument('second',choices=ROSTER);p.add_argument('out',type=pathlib.Path);p.add_argument('--start',type=int,default=300);p.add_argument('--count',type=int,default=100);p.add_argument('--top',type=int,default=1);p.add_argument('--size',type=float,default=500);p.add_argument('--radius',type=float,default=42.5);p.add_argument('--legacy',action='store_true');p.add_argument('--display',type=int,default=540);p.add_argument('--left',type=int);p.add_argument('--mock',action='store_true');a=p.parse_args()
-    batch(a.out,(a.first,a.second),a.start,a.count,a.top,size=a.size,radius=a.radius,thorn_rules=LEGACY if a.legacy else PRODUCTION,display=a.display,left=a.left,mock=a.mock)
+    p=argparse.ArgumentParser();p.add_argument('first',choices=ROSTER);p.add_argument('second',choices=ROSTER);p.add_argument('out',type=pathlib.Path);p.add_argument('--start',type=int,default=300);p.add_argument('--count',type=int,default=100);p.add_argument('--top',type=int,default=1);p.add_argument('--size',type=float,default=500);p.add_argument('--radius',type=float,default=42.5);p.add_argument('--legacy',action='store_true');p.add_argument('--display',type=int,default=600);p.add_argument('--left',type=int);p.add_argument('--mock',action='store_true');a=p.parse_args()
+    batch(a.out,(a.first,a.second),a.start,a.count,a.top,size=a.size,radius=a.radius,thorn_rules=LEGACY if a.legacy else PRODUCTION,display=a.display,left=(28 if a.display==600 else None) if a.left is None else a.left,mock=a.mock)
