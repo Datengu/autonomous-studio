@@ -5,10 +5,11 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from arena import simulate, ROSTER, SIZE, R, HZ
 from thorns import LEGACY, PRODUCTION, triangle
+from expansion import EMBER_RADIUS, MINE_RADIUS, MINE_ARM, RICO_MAX
 W,H=720,1280; X,Y=28,310; FPS=60; INTRO=90; OUTRO=150
 FONT='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 f18,f24,f30,f42,f56=[ImageFont.truetype(FONT,n) for n in (18,24,30,42,56)]
-SOUNDS={'bounce':(270,120,.08,.22,.08),'impact':(150,48,.18,.5,.25),'latch':(520,110,.25,.4,.1),'poison':(770,170,.3,.42,.5),'release':(240,500,.12,.25,0),'blade':(980,360,.18,.5,.5),'cut':(1100,800,.09,.3,.6),'wave':(150,290,.22,.23,.08),'shock':(310,65,.25,.6,.18),'clash':(180,70,.19,.48,.4),'shatter':(840,250,.15,.34,.72)}
+SOUNDS={'bounce':(270,120,.08,.22,.08),'impact':(150,48,.18,.5,.25),'latch':(520,110,.25,.4,.1),'poison':(770,170,.3,.42,.5),'release':(240,500,.12,.25,0),'blade':(980,360,.18,.5,.5),'cut':(1100,800,.09,.3,.6),'wave':(150,290,.22,.23,.08),'shock':(310,65,.25,.6,.18),'clash':(180,70,.19,.48,.4),'shatter':(840,250,.15,.34,.72),'burn':(620,210,.20,.34,.6),'mine':(500,640,.09,.18,.03),'blast':(100,35,.28,.62,.68),'ram':(160,45,.22,.62,.3),'charge':(370,700,.09,.12,.05),'discharge':(720,160,.16,.24,.23)}
 def audio(r,path,nframes,size=SIZE):
     sr=48000;a=np.zeros((nframes*800,2),np.float32);rng=np.random.default_rng(r['seed'])
     for st,kind,side,x,y,amount in r['events']:
@@ -19,7 +20,7 @@ def audio(r,path,nframes,size=SIZE):
         if n>0:a[pos:pos+n]+=z[:n,None]*np.array([math.sqrt((1-pan)/2),math.sqrt((1+pan)/2)])
     a*=min(2,.84/max(.001,float(np.max(np.abs(a)))))
     with wave.open(str(path),'wb') as w:w.setparams((2,2,sr,0,'NONE','not compressed'));w.writeframes((a*32767).astype('<i2').tobytes())
-def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,display=600,left=None):
+def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,display=600,left=28):
     SIZE,R=size,radius
     DISPLAY=int(display);X=(W-DISPLAY)//2 if left is None else int(left);CX=X+DISPLAY//2
     if not (400<=DISPLAY<=660 and 0<=X<=W-DISPLAY):raise ValueError('invalid display geometry')
@@ -32,7 +33,7 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,display=600,le
     d.rounded_rectangle((X-3,Y-3,X+DISPLAY+3,Y+DISPLAY+3),4,fill=(105,115,135))
     board=Image.new('RGB',(int(SIZE),int(SIZE)),(12,15,22))
     history=[deque(maxlen=16),deque(maxlen=16)];recent=deque();ei=0
-    cues={'blade':'BLADE HIT','cut':'THORN CUT','shock':'SHOCKWAVE HIT','poison':'POISONED','latch':'LIFE DRAIN','clash':'DRAIN CLASH','shatter':'THORNS SHATTERED'}
+    cues={'blade':'BLADE HIT','cut':'THORN CUT','shock':'SHOCKWAVE HIT','poison':'POISONED','latch':'LIFE DRAIN','clash':'DRAIN CLASH','shatter':'THORNS SHATTERED','burn':'BURN','blast':'MINE HIT','ram':'RAM HIT','discharge':'CHARGE BROKEN'}
     def frame(state,phase):
         nonlocal ei
         step,p,hp,hazards,latch,poison,angles=state;t=step/HZ;im=base.copy();d=ImageDraw.Draw(im);arena=board.copy();g=ImageDraw.Draw(arena)
@@ -41,6 +42,18 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,display=600,le
             if kind=='wave':
                 rr=(step-born)*330/HZ;fade=max(.1,1-(step-born)/(expiry-born));color=tuple(int(21+(v-21)*fade*.8) for v in col)
                 if rr>0:g.ellipse((x-rr,y-rr,x+rr,y+rr),outline=color,width=4)
+            elif kind=='ember':
+                fade=max(.25,(expiry-step)/(expiry-born));rr=EMBER_RADIUS
+                c=tuple(round(12+(v-12)*(.22+.55*fade)) for v in col)
+                g.ellipse((x-rr,y-rr,x+rr,y+rr),fill=c,outline=tuple(round(v*.8) for v in col),width=2)
+                # A small bright core flickers within the actual circular hazard.
+                core=rr*(.35+.15*math.sin(step*.21+born));g.ellipse((x-core,y-core,x+core,y+core),fill=tuple(round(v*fade) for v in col))
+            elif kind=='mine':
+                rr=MINE_RADIUS;armed=step-born>=round(MINE_ARM*HZ)
+                g.ellipse((x-rr,y-rr,x+rr,y+rr),fill=(20,27,35),outline=col,width=3)
+                for a in (0,math.pi/2,math.pi,3*math.pi/2):
+                    u=x+math.cos(a)*rr;v=y+math.sin(a)*rr;g.line((x+math.cos(a)*rr*.65,y+math.sin(a)*rr*.65,u,v),fill=col,width=3)
+                g.ellipse((x-5,y-5,x+5,y+5),fill=(255,120,74) if armed else (130,136,150))
             else:
                 nx,ny=(1 if x==0 else -1,0) if axis==0 else (0,1 if y==0 else -1);tx,ty=-ny,nx;col=tuple(round(v*min(1,max(.18,(expiry-step)/HZ/2))) for v in col)
                 if thorn_rules.shape=='single':
@@ -59,8 +72,14 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,display=600,le
                 frac=(j+1)/len(history[i]);rr=R*(.18+.62*frac);col=tuple(int(21+(z-21)*frac*.32) for z in colors[i]);g.ellipse((x-rr,y-rr,x+rr,y+rr),fill=col)
         if latch:g.line((*p[0],*p[1]),fill=colors[latch[0]],width=11)
         for st,kind,side,px,py,amount in recent:
+            if kind=='explosion':
+                age=(step-st)/HZ
+                if age<.35:
+                    rr=12+age*205;col=tuple(round(v*(1-age/.4)) for v in colors[side])
+                    g.ellipse((px-rr,py-rr,px+rr,py+rr),outline=col,width=max(1,round(5*(1-age/.4))))
+                continue
             if kind not in SOUNDS:continue
-            age=(step-st)/HZ;count=10 if kind in ('blade','shock','poison','impact') else 5
+            age=(step-st)/HZ;count=10 if kind in ('blade','shock','poison','impact','ram','blast','burn') else 5
             for j in range(count):
                 a=2*math.pi*j/count+st*.13;dist=R+age*105;x=px+math.cos(a)*dist;y=py+math.sin(a)*dist;rad=max(1,4*(1-age*1.5));col=tuple(int(v*max(.15,1-age*1.5)) for v in colors[side]);g.ellipse((x-rad,y-rad,x+rad,y+rad),fill=col)
         for i,(x,y) in enumerate(p):
@@ -72,6 +91,13 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,display=600,le
                     bx=x+(R+31)*math.cos(a);by=y+(R+31)*math.sin(a)
                     g.line((x,y,bx,by),fill=tuple(round(v*.55) for v in col),width=3)
                     g.polygon([(bx+math.cos(a+k)*rad,by+math.sin(a+k)*rad) for k,rad in ((0,10),(math.pi/2,8),(math.pi,10),(-math.pi/2,8))],fill=col,outline='white')
+            elif role=='Ricochet':
+                if len(history[i])>=2:
+                    dx=x-history[i][-2][0];dy=y-history[i][-2][1]
+                    a=math.atan2(dy,dx);speed=math.hypot(dx,dy)*FPS
+                    if speed>330:
+                        for k in (-.4,0,.4):
+                            z=a+math.pi+k;g.line((x+math.cos(z)*R,y+math.sin(z)*R,x+math.cos(z)*(R+18),y+math.sin(z)*(R+18)),fill=col,width=4)
             elif role=='Venom':
                 for j in range(8):
                     a=j*math.pi/4+t*1.9;g.polygon([(x+math.cos(a+k)*rad,y+math.sin(a+k)*rad) for k,rad in ((-.24,R-3),(0,R+9),(.24,R-3))],fill=col)
@@ -79,6 +105,13 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,display=600,le
             if role=='Leech':
                 for sign in (-1,1):g.polygon([(x+math.cos(ang+a*sign)*rad,y+math.sin(ang+a*sign)*rad) for a,rad in ((.48,R-5),(.28,R+12),(.08,R-5))],fill=(255,233,232))
             elif role=='Pulse':g.ellipse((x-15,y-15,x+15,y+15),outline=col,width=2);g.ellipse((x-5,y-5,x+5,y+5),fill=col)
+            elif role=='Ember':
+                g.arc((x-R+7,y-R+7,x+R-7,y+R-7),205,335,fill=(255,220,125),width=5)
+            elif role=='Miner':
+                for a in (math.pi/4,3*math.pi/4,5*math.pi/4,7*math.pi/4):
+                    xx=x+math.cos(a)*(R-7);yy=y+math.sin(a)*(R-7);g.ellipse((xx-3,yy-3,xx+3,yy+3),fill=col)
+            elif role=='Ricochet':
+                g.arc((x-R+5,y-R+5,x+R-5,y+R-5),-35,35,fill=(255,246,180),width=5)
             g.text((x,y),str(math.ceil(hp[i])),font=hpfont,anchor='mm',fill='white',stroke_width=2,stroke_fill=(10,12,18))
         im.paste(arena.resize((DISPLAY,DISPLAY),Image.Resampling.LANCZOS) if SIZE!=DISPLAY else arena,(X,Y));status='WHO WINS?' if phase=='intro' else ('DRAW' if r['winner'] is None else roles[r['winner']].upper()+' WINS') if phase=='outro' else 'LIFE DRAIN' if latch else 'OVERTIME' if t>=50 else '';color='white'
         if phase=='outro' and r['winner'] is not None:color=colors[r['winner']]
@@ -101,5 +134,5 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,display=600,le
     print({k:r[k] for k in ('seed','roles','winner','hp','seconds','finished')})
 if __name__=='__main__':
     import argparse
-    p=argparse.ArgumentParser();p.add_argument('seed',type=int);p.add_argument('first',choices=ROSTER);p.add_argument('second',choices=ROSTER);p.add_argument('out');p.add_argument('size',type=float,nargs='?',default=500);p.add_argument('radius',type=float,nargs='?',default=42.5);p.add_argument('--legacy',action='store_true');p.add_argument('--display',type=int,default=540);p.add_argument('--left',type=int);a=p.parse_args()
-    render(a.seed,(a.first,a.second),a.out,a.size,a.radius,thorn_rules=LEGACY if a.legacy else PRODUCTION,display=a.display,left=a.left)
+    p=argparse.ArgumentParser();p.add_argument('seed',type=int);p.add_argument('first',choices=ROSTER);p.add_argument('second',choices=ROSTER);p.add_argument('out');p.add_argument('size',type=float,nargs='?',default=500);p.add_argument('radius',type=float,nargs='?',default=42.5);p.add_argument('--legacy',action='store_true');p.add_argument('--display',type=int,default=600);p.add_argument('--left',type=int);a=p.parse_args()
+    render(a.seed,(a.first,a.second),a.out,a.size,a.radius,thorn_rules=LEGACY if a.legacy else PRODUCTION,display=a.display,left=(28 if a.display==600 else None) if a.left is None else a.left)
