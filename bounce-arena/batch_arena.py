@@ -3,6 +3,8 @@ import argparse, hashlib, json, pathlib, subprocess
 from arena import ROSTER, simulate
 from render_minimal import render, FPS, INTRO, OUTRO
 from select_arena import rank
+from thorns import LEGACY, PRODUCTION
+from platform_preview import preview
 
 def verify_video(path,expected):
     info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json',str(path)]))
@@ -13,22 +15,25 @@ def verify_video(path,expected):
     subprocess.run(['ffmpeg','-v','error','-xerror','-i',str(path),'-f','null','-'],check=True)
     return dict(seconds=duration,bytes=path.stat().st_size,sha256=hashlib.sha256(path.read_bytes()).hexdigest())
 
-def batch(out,roles,start,count,top,*,size=500,radius=42.5):
+def batch(out,roles,start,count,top,*,size=500,radius=42.5,thorn_rules=PRODUCTION,display=540,left=None,mock=False):
     if not 1<=top<=5:raise ValueError('top must be 1–5')
-    selected=rank(roles,start,count,size=size,radius=radius)[:top]
+    selected=rank(roles,start,count,size=size,radius=radius,thorn_rules=thorn_rules)[:top]
     if len(selected)!=top:raise RuntimeError('Not enough qualifying fights')
     out.mkdir(parents=True,exist_ok=True)
     if any(out.iterdir()):raise RuntimeError('Choose an empty output directory')
     manifest=[]
     for choice in selected:
-        seed=choice['seed'];r=simulate(seed,roles,True,size=size,radius=radius)
+        seed=choice['seed'];r=simulate(seed,roles,True,size=size,radius=radius,thorn_rules=thorn_rules)
         assert r['winner']==choice['winner_side'] and abs(r['hp'][r['winner']]-choice['remaining_hp'])<1e-8
         name=f'{roles[0].lower()}-{roles[1].lower()}-{seed}.mp4';path=out/name
-        render(seed,roles,str(path),size,radius);technical=verify_video(path,(len(r['frames'])+INTRO+OUTRO)/FPS)
-        manifest.append(dict(selection=choice,video=name,technical=technical))
+        render(seed,roles,str(path),size,radius,thorn_rules=thorn_rules,display=display,left=left);technical=verify_video(path,(len(r['frames'])+INTRO+OUTRO)/FPS)
+        entry=dict(selection=choice,video=name,technical=technical,layout=dict(display=display,left=(720-display)//2 if left is None else left))
+        if mock:
+            mockpath=out/f"{path.stem}-mock.mp4";preview(path,mockpath);entry["mock_preview"]=dict(video=mockpath.name,technical=verify_video(mockpath,(len(r["frames"])+INTRO+OUTRO)/FPS))
+        manifest.append(entry)
         tmp=out/'manifest.tmp';tmp.write_text(json.dumps(manifest,indent=2)+'\n');tmp.replace(out/'manifest.json')
     print(f'PASS: {len(manifest)} videos, full decode and deterministic replay verification')
     return manifest
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('first',choices=ROSTER);p.add_argument('second',choices=ROSTER);p.add_argument('out',type=pathlib.Path);p.add_argument('--start',type=int,default=300);p.add_argument('--count',type=int,default=100);p.add_argument('--top',type=int,default=1);p.add_argument('--size',type=float,default=500);p.add_argument('--radius',type=float,default=42.5);a=p.parse_args()
-    batch(a.out,(a.first,a.second),a.start,a.count,a.top,size=a.size,radius=a.radius)
+    p=argparse.ArgumentParser();p.add_argument('first',choices=ROSTER);p.add_argument('second',choices=ROSTER);p.add_argument('out',type=pathlib.Path);p.add_argument('--start',type=int,default=300);p.add_argument('--count',type=int,default=100);p.add_argument('--top',type=int,default=1);p.add_argument('--size',type=float,default=500);p.add_argument('--radius',type=float,default=42.5);p.add_argument('--legacy',action='store_true');p.add_argument('--display',type=int,default=540);p.add_argument('--left',type=int);p.add_argument('--mock',action='store_true');a=p.parse_args()
+    batch(a.out,(a.first,a.second),a.start,a.count,a.top,size=a.size,radius=a.radius,thorn_rules=LEGACY if a.legacy else PRODUCTION,display=a.display,left=a.left,mock=a.mock)
