@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evolution Arena — prototype</title>
+<style>
+*{box-sizing:border-box}body{background:#101725;color:#edf3ff;font:16px system-ui;margin:auto;max-width:900px;padding:24px}h1{margin-bottom:4px}p{color:#b8c6da}section{background:#1b2638;border:1px solid #34435b;border-radius:14px;padding:16px;margin:16px 0}.teams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}label{display:block;margin:8px 0}select,input,button{font:inherit;color:inherit;background:#27364c;border:1px solid #52637b;border-radius:7px;padding:8px;max-width:100%}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}.unit{padding:10px;margin:8px 0;background:#111b2b;border-radius:8px}.blue{border-left:4px solid #65baff}.red{border-left:4px solid #ff847e}progress{width:100%;accent-color:#65baff}.red progress{accent-color:#ff847e}.dead{opacity:.4}#log{height:120px;overflow:auto;font-size:13px}#result{font-weight:bold;font-size:22px}.controls{display:flex;gap:8px;flex-wrap:wrap}@media(max-width:480px){body{padding:12px}.teams{gap:6px}section{padding:10px}}
+</style>
+<h1>Evolution Arena</h1><p>Draft three creatures. Watch the battle. Try another strategy.</p>
+<section><div class="teams"><div><h2>Blue draft</h2><div id="draft0"></div></div><div><h2>Red draft</h2><div id="draft1"></div></div></div>
+<label>Battle seed <input id="seed" type="number" min="0" max="4294967295" step="1" value="42"></label>
+<div class="controls"><button id="start">Fight</button><button id="pause" disabled>Pause</button><button id="step" disabled>Step</button><button id="finish" disabled>Skip replay</button></div></section>
+<section><div id="result" role="status">Ready</div><div class="teams"><div id="arena0"></div><div id="arena1"></div></div><div id="log" aria-label="Battle log"></div></section>
+<script type="module">
+import {simulate} from './src/engine.mjs';
+const types=[{name:'Guardian',hp:48,attack:4},{name:'Striker',hp:24,attack:9},{name:'Brawler',hp:34,attack:6}];
+const $=id=>document.getElementById(id);
+let timer=null,battle=null,units=[],cursor=0;
+for(let side=0;side<2;side++)for(let i=0;i<3;i++){
+ const label=document.createElement('label');label.textContent='Slot '+(i+1)+' ';
+ const select=document.createElement('select');select.id='pick'+side+i;
+ types.forEach((t,k)=>select.add(new Option(t.name+' · '+t.hp+' HP / '+t.attack+' ATK',k)));
+ select.value=String((i+side)%3);label.append(select);$('draft'+side).append(label);
+}
+function render(){
+ for(let side=0;side<2;side++){
+ const arena=$('arena'+side);arena.replaceChildren();
+ for(const u of units.filter(u=>u.side===side)){
+ const el=document.createElement('div');el.className='unit '+(side?'red':'blue')+(u.hp<=0?' dead':'');
+ const name=document.createElement('div');name.textContent=u.name+' '+u.hp+'/'+u.maxHp;
+ const bar=document.createElement('progress');bar.max=u.maxHp;bar.value=u.hp;bar.setAttribute('aria-label',u.name+' health');el.append(name,bar);arena.append(el);
+ }}
+}
+function stop(){clearInterval(timer);timer=null;$('pause').textContent='Resume';}
+function end(){stop();$('result').textContent=battle.winner==='draw'?'Draw':battle.winner.toUpperCase()+' wins';for(const id of ['pause','step','finish'])$(id).disabled=true;}
+function advance(draw=true){
+ if(!battle||cursor>=battle.events.length)return;
+ const e=battle.events[cursor++],target=units.find(u=>u.id===e.to),attacker=units.find(u=>u.id===e.from);
+ target.hp-=e.damage;
+ const line=document.createElement('div');line.textContent='Round '+(e.round+1)+': '+(attacker.side?'Red ':'Blue ')+attacker.name+' hits '+target.name+' for '+e.damage;$('log').append(line);
+ if(draw){render();$('log').scrollTop=$('log').scrollHeight;}
+ if(cursor===battle.events.length)end();else $('result').textContent='Round '+(e.round+1);
+}
+function play(){timer=setInterval(advance,220);$('pause').textContent='Pause';}
+$('start').onclick=()=>{
+ const seed=$('seed').valueAsNumber;if(!Number.isInteger(seed)||seed<0||seed>4294967295){$('result').textContent='Enter a valid whole-number seed.';return;}
+ stop();const teams=[0,1].map(side=>[0,1,2].map(i=>types[Number($('pick'+side+i).value)]));
+ battle=simulate(seed,...teams);cursor=0;units=teams.flatMap((team,side)=>team.map((u,i)=>({...u,side,id:side+':'+i,maxHp:u.hp})));
+ $('log').replaceChildren();render();$('result').textContent='Battle begins';for(const id of ['pause','step','finish'])$(id).disabled=false;
+ if(battle.events.length)play();else end();
+};
+$('pause').onclick=()=>timer===null?play():stop();
+$('step').onclick=()=>{stop();advance();};
+$('finish').onclick=()=>{stop();while(cursor<battle.events.length)advance(false);render();$('log').scrollTop=$('log').scrollHeight;};
+</script></html>
