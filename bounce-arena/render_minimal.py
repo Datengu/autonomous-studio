@@ -22,7 +22,7 @@ def audio(r,path,nframes,size=SIZE):
         if n>0:a[pos:pos+n]+=z[:n,None]*np.array([math.sqrt((1-pan)/2),math.sqrt((1+pan)/2)])
     a*=min(2,.84/max(.001,float(np.max(np.abs(a)))))
     with wave.open(str(path),'wb') as w:w.setparams((2,2,sr,0,'NONE','not compressed'));w.writeframes((a*32767).astype('<i2').tobytes())
-def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnation=True,display=600,left=28,quality="production",balance=V6):
+def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnation=True,display=600,left=28,quality="production",balance=V6,chapter=None,final_chapter=False):
     SIZE,R=size,radius
     DISPLAY=int(display);X=(W-DISPLAY)//2 if left is None else int(left);CX=X+DISPLAY//2
     if not (400<=DISPLAY<=660 and 0<=X<=W-DISPLAY):raise ValueError('invalid display geometry')
@@ -36,7 +36,8 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
     r=simulate(seed,roles,True,size=size,radius=radius,thorn_rules=thorn_rules,anti_stagnation=anti_stagnation,balance=balance);frames=r['frames'];events=r['events'];colors=[ROSTER[k]['color'] for k in roles]
     if roles[0]==roles[1]:colors=[(255,100,130),(65,196,255)]
     base=Image.new('RGB',(width,height),(7,9,14));d=ScaledDraw(base,scale)
-    d.text((CX,180),'BOUNCE ARENA',font=f18,anchor='mm',fill=(130,140,160))
+    if chapter is not None and (not isinstance(chapter,str) or not 1<=len(chapter)<=36):raise ValueError('invalid chapter label')
+    d.text((CX,180),chapter or 'BOUNCE ARENA',font=f18,anchor='mm',fill=(130,140,160))
     d.text((CX-20,235),roles[0].upper(),font=f42,anchor='rm',fill=colors[0]);d.text((CX,235),'×',font=f30,anchor='mm',fill='white');d.text((CX+20,235),roles[1].upper(),font=f42,anchor='lm',fill=colors[1])
     d.rounded_rectangle((X-3,Y-3,X+DISPLAY+3,Y+DISPLAY+3),4,fill=(105,115,135))
     board=Image.new('RGB',(raster_px,raster_px),(12,15,22))
@@ -157,7 +158,9 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
         if phase=='fight' and not latch:
             for st,kind,side,px,py,amount in reversed(recent):
                 if kind in cues:status=cues[kind]+(f'  −{amount:g}' if amount else '');color=colors[side];break
-        d.text((CX,974),status,font=f56 if phase=='outro' else f30,anchor='mm',fill=color);d.text((CX,1042),f'{t:04.1f}s',font=f30,anchor='mm',fill=(177,187,205))
+        d.text((CX,974),status,font=f56 if phase=='outro' else f30,anchor='mm',fill=color)
+        footer='CUP CHAMPION' if final_chapter and phase=='outro' and r['winner'] is not None else f'{t:04.1f}s'
+        d.text((CX,1042),footer,font=f30,anchor='mm',fill=color if footer=='CUP CHAMPION' else (177,187,205))
         return im.tobytes()
     with tempfile.TemporaryDirectory() as tmp:
         wav=pathlib.Path(tmp)/'sound.wav';audio(r,wav,len(frames)+INTRO+OUTRO,size)
