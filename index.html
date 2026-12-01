@@ -50,4 +50,19 @@ $('start').onclick=()=>{
 $('pause').onclick=()=>timer===null?play():stop();
 $('step').onclick=()=>{stop();advance();};
 $('finish').onclick=()=>{stop();while(cursor<battle.events.length)advance(false);render();$('log').scrollTop=$('log').scrollHeight;};
+</script>
+<section><h2>Tournament</h2><p>Win three battles. After each victory, upgrade a survivor. All creatures recover between rounds.</p><button id="newrun">Start tournament using blue draft</button><button id="runfight" disabled>Fight next round</button><div id="runstatus" role="status"></div><div id="rewards" class="controls"></div><pre id="runlog" style="white-space:pre-wrap"></pre></section>
+<script type="module">
+import {createRun,opponent,fight,upgrade} from './src/tournament.mjs';
+const $=id=>document.getElementById(id);let run;
+function show(){
+ $('runstatus').textContent='Round '+(run.stage+1)+' / 3 · '+run.status;
+ $('runfight').disabled=run.status!=='ready';
+ $('rewards').replaceChildren();
+ $('runlog').textContent='Your team: '+run.team.map(u=>u.name+' '+u.hp+' HP / '+u.attack+' ATK').join(' | ')+'\nOpponent: '+opponent(run).map(u=>u.name+' '+u.hp+' HP / '+u.attack+' ATK').join(' | ');
+ if(run.status==='reward')for(const slot of run.survivors)for(const kind of ['hp','attack']){
+ const b=document.createElement('button');b.textContent='Slot '+(slot+1)+' +'+(kind==='hp'?'10 HP':'3 ATK');b.onclick=()=>{run=upgrade(run,slot,kind);show();};$('rewards').append(b);}
+}
+$('newrun').onclick=()=>{try{run=createRun($('seed').valueAsNumber,[0,1,2].map(i=>Number($('pick0'+i).value)));show();}catch(e){$('runstatus').textContent=e.message;}};
+$('runfight').onclick=()=>{const result=fight(run);run=result.run;show();$('runlog').textContent+='\nBattle result: '+result.battle.winner+' · '+result.battle.rounds+' rounds';};
 </script></html>
