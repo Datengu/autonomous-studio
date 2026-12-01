@@ -5,7 +5,7 @@ PRESENTATIONS=('classic','vivid')
 VIVID_COLORS={'Leech':(255,65,135),'Venom':(132,255,58),'Orbit':(176,120,255),'Pulse':(27,200,255),'Ember':(255,128,27),'Ricochet':(255,215,34),'Miner':(12,245,169),'Rebound':(186,230,255),'Scatter':(246,71,224),'Fuse':(255,55,62),'Flail':(242,171,87),'Echo':(104,132,255),'Weaver':(213,248,152)}
 def timing(presentation):
     if presentation=='classic':return 90,150
-    if presentation=='vivid':return 0,60
+    if presentation=='vivid':return 0,75
     raise ValueError('invalid presentation')
 def palette(roles,original):
     if roles[0]==roles[1]:return [(255,72,130),(31,213,255)]
