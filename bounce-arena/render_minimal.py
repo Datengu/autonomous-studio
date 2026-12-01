@@ -7,11 +7,12 @@ from scaled_draw import ScaledDraw
 from balance import BALANCES,V6
 from arena import simulate, ROSTER, SIZE, R, HZ, FUSE_RADIUS
 from thorns import LEGACY, PRODUCTION, triangle
+from advanced import BALL_R,ECHO_R,SILK_WIDTH
 from expansion import EMBER_RADIUS, MINE_RADIUS, MINE_ARM, RICO_MAX
 W,H=720,1280; X,Y=28,310; FPS=60; INTRO=90; OUTRO=150
 FONT='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 f18,f24,f30,f42,f56=[ImageFont.truetype(FONT,n) for n in (18,24,30,42,56)]
-SOUNDS={'bounce':(270,120,.08,.22,.08),'impact':(150,48,.18,.5,.25),'latch':(520,110,.25,.4,.1),'poison':(770,170,.3,.42,.5),'release':(240,500,.12,.25,0),'blade':(980,360,.18,.5,.5),'cut':(1100,800,.09,.3,.6),'wave':(150,290,.22,.23,.08),'shock':(310,65,.25,.6,.18),'clash':(180,70,.19,.48,.4),'shatter':(840,250,.15,.34,.72),'burn':(620,210,.20,.34,.6),'mine':(500,640,.09,.18,.03),'blast':(100,35,.28,.62,.68),'ram':(160,45,.22,.62,.3),'charge':(370,700,.09,.12,.05),'discharge':(720,160,.16,.24,.23),'shot':(830,500,.07,.13,.18),'shot_hit':(510,230,.12,.33,.35),'fuse':(115,38,.38,.58,.65)}
+SOUNDS={'bounce':(270,120,.08,.22,.08),'impact':(150,48,.18,.5,.25),'latch':(520,110,.25,.4,.1),'poison':(770,170,.3,.42,.5),'release':(240,500,.12,.25,0),'blade':(980,360,.18,.5,.5),'cut':(1100,800,.09,.3,.6),'wave':(150,290,.22,.23,.08),'shock':(310,65,.25,.6,.18),'clash':(180,70,.19,.48,.4),'shatter':(840,250,.15,.34,.72),'burn':(620,210,.20,.34,.6),'mine':(500,640,.09,.18,.03),'blast':(100,35,.28,.62,.68),'ram':(160,45,.22,.62,.3),'charge':(370,700,.09,.12,.05),'discharge':(720,160,.16,.24,.23),'shot':(830,500,.07,.13,.18),'shot_hit':(510,230,.12,.33,.35),'fuse':(115,38,.38,.58,.65),'flail_hit':(210,70,.20,.45,.42),'echo_hit':(670,310,.23,.38,.08),'weave':(1000,1350,.07,.12,.05),'silk_break':(1250,360,.12,.28,.27)}
 def audio(r,path,nframes,size=SIZE):
     sr=48000;a=np.zeros((nframes*800,2),np.float32);rng=np.random.default_rng(r['seed'])
     for st,kind,side,x,y,amount in r['events']:
@@ -42,14 +43,36 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
     d.rounded_rectangle((X-3,Y-3,X+DISPLAY+3,Y+DISPLAY+3),4,fill=(105,115,135))
     board=Image.new('RGB',(raster_px,raster_px),(12,15,22))
     history=[deque(maxlen=16),deque(maxlen=16)];recent=deque();ei=0
-    cues={'blade':'BLADE HIT','cut':'THORN CUT','shock':'SHOCKWAVE HIT','poison':'POISONED','latch':'LIFE DRAIN','clash':'DRAIN CLASH','shatter':'THORNS SHATTERED','burn':'BURN','blast':'MINE HIT','ram':'RAM HIT','discharge':'CHARGE BROKEN','shot_hit':'PROJECTILE HIT','fuse_hit':'BLAST HIT'}
+    cues={'blade':'BLADE HIT','cut':'THORN CUT','shock':'SHOCKWAVE HIT','poison':'POISONED','latch':'LIFE DRAIN','clash':'DRAIN CLASH','shatter':'THORNS SHATTERED','burn':'BURN','blast':'MINE HIT','ram':'RAM HIT','discharge':'CHARGE BROKEN','shot_hit':'PROJECTILE HIT','fuse_hit':'BLAST HIT','flail_hit':'CHAIN STRIKE','echo_hit':'ECHO HIT','silk_hit':'SILK SNARE'}
     def frame(state,phase):
         nonlocal ei
         step,p,hp,hazards,latch,poison,angles=state;t=step/HZ;im=base.copy();d=ScaledDraw(im,scale);arena=board.copy();g=ScaledDraw(arena,board_scale)
         charge_progress={owner:max(0,min(1,(step-born)/(expiry-born))) for kind,owner,_,_,born,expiry in hazards if kind=='fuse_charge'}
         for kind,owner,(x,y),axis,born,expiry in hazards:
             col=colors[owner]
-            if kind=='projectile':
+            if kind=='silk':
+                qx,qy=axis;fade=max(.18,(expiry-step)/(expiry-born));c=tuple(round(15+(v-15)*fade*.85) for v in col)
+                g.line((x,y,qx,qy),fill=c,width=round(2*SILK_WIDTH))
+                for ux,uy in ((x,y),(qx,qy)):
+                    g.ellipse((ux-4,uy-4,ux+4,uy+4),fill=col)
+            elif kind=='silk_slow':
+                g.ellipse((x-R-8,y-R-8,x+R+8,y+R+8),outline=colors[1-owner],width=4)
+            elif kind=='echo_ghost':
+                rr=ECHO_R;c=tuple(round(12+(v-12)*.23) for v in col)
+                g.ellipse((x-rr,y-rr,x+rr,y+rr),fill=c,outline=tuple(round(v*.62) for v in col),width=3)
+                for k in range(4):g.arc((x-rr+5,y-rr+5,x+rr-5,y+rr-5),k*90+10,k*90+55,fill=col,width=2)
+                g.text((x,y),'ECHO',font=f18,anchor='mm',fill=col)
+            elif kind=='flail_ball':
+                px,py=p[owner];rr=BALL_R
+                # The chain itself is cosmetic; only the spherical head deals damage.
+                length=math.hypot(x-px,y-py);n=max(1,round(length/9))
+                for k in range(n):
+                    u=(k+.5)/n;cx=px+(x-px)*u;cy=py+(y-py)*u
+                    g.ellipse((cx-3,cy-3,cx+3,cy+3),outline=col,width=2)
+                g.ellipse((x-rr,y-rr,x+rr,y+rr),fill=tuple(round(v*.66) for v in col),outline=col,width=3)
+                for k in range(6):
+                    a=k*math.tau/6+step*.04;g.line((x+math.cos(a)*rr*.5,y+math.sin(a)*rr*.5,x+math.cos(a)*rr,y+math.sin(a)*rr),fill=col,width=3)
+            elif kind=='projectile':
                 # A hard-edged core shows the real collision radius; a dim halo separates it from trails.
                 rr=7; halo=tuple(round(v*.35) for v in col)
                 g.ellipse((x-10,y-10,x+10,y+10),fill=halo)
@@ -138,6 +161,12 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
             elif role=='Scatter':
                 for a in (ang-.42,ang,ang+.42):
                     g.line((x+math.cos(a)*(R-2),y+math.sin(a)*(R-2),x+math.cos(a)*(R+10),y+math.sin(a)*(R+10)),fill=col,width=4)
+            elif role=='Echo':
+                g.arc((x-R-6,y-R-6,x+R+6,y+R+6),40,140,fill=col,width=3)
+                g.arc((x-R-6,y-R-6,x+R+6,y+R+6),220,320,fill=col,width=3)
+            elif role=='Weaver':
+                for k in range(6):
+                    a=k*math.tau/6;g.line((x+math.cos(a)*(R-4),y+math.sin(a)*(R-4),x+math.cos(a)*(R+8),y+math.sin(a)*(R+8)),fill=col,width=2)
             elif role=='Venom':
                 for j in range(8):
                     a=j*math.pi/4+t*1.9;g.polygon([(x+math.cos(a+k)*rad,y+math.sin(a+k)*rad) for k,rad in ((-.24,R-3),(0,R+9),(.24,R-3))],fill=col)
