@@ -1,5 +1,6 @@
 """Produce a ranked video batch from a reproducible, bounded seed range."""
 import argparse, json, subprocess, pathlib, sys
+from timing import FPS, SAMPLE_RATE, frame_count
 root=pathlib.Path(__file__).resolve().parent.parent
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('out',type=pathlib.Path)
@@ -27,8 +28,10 @@ for candidate in ranked:
     stream=next(s for s in probe['streams'] if s['codec_type']=='video')
     if (stream['width'],stream['height'],stream['codec_name'])!=(720,1280,'h264'):raise RuntimeError('Unexpected video format')
     duration=float(probe['format']['duration'])
-    expected=(72+8*len(data['events']))/24
+    audio=next((s for s in probe['streams'] if s['codec_type']=='audio'),None)
+    if audio is None or (audio['codec_name'],int(audio['sample_rate']),audio['channels'])!=('aac',SAMPLE_RATE,2):raise RuntimeError('Unexpected audio format')
+    expected=frame_count(len(data['events']))/FPS
     if abs(duration-expected)>0.05 or video.stat().st_size<=0:raise RuntimeError('Unexpected video duration or size')
-    manifest.append(dict(seed=seed,file=video.name,duration=duration,bytes=video.stat().st_size,winner=data['winner'],selection=candidate))
+    manifest.append(dict(seed=seed,file=video.name,duration=duration,bytes=video.stat().st_size,winner=data['winner'],selection=candidate,audio=dict(codec='aac',sample_rate=SAMPLE_RATE,channels=2)))
     temporary=out/'manifest.tmp';temporary.write_text(json.dumps(manifest,indent=2));temporary.replace(out/'manifest.json')
 print(f'Verified {len(manifest)} videos from seeds {args.start}–{args.start+args.pool-1}')
