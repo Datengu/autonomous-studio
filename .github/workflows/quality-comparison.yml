@@ -12,21 +12,31 @@ permissions:
 jobs:
   native-comparison:
     if: github.head_ref == 'quality-master-experiment'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
-      - run: python -m pip install numpy Pillow
+      - name: Verify installed renderer dependencies
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! test -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf; then
+            sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+          fi
+          ffmpeg -version | head -n 1
+      - name: Check module resolution
+        working-directory: bounce-arena
+        run: python -c "import select, subprocess; assert hasattr(select, 'select'); print(select.__file__)"
+      - run: python -m pip install numpy==2.3.5 Pillow==12.3.0
       - name: Regression tests
         working-directory: bounce-arena
         run: python -m unittest -v test_export_quality test_cup_presentation test_victory_finish test_win_chances test_balance_v12 test_presentation
       - name: Render matched native comparison
         working-directory: bounce-arena
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p quality-output
           for profile in production master; do
             /usr/bin/time -p python render_minimal.py 35031 Pulse Venom quality-output/$profile.mp4 500 42.5 --quality "$profile" --presentation vivid --left 28 --win-chances --chapter 'ARENA DUEL / 02' 2>&1 | tee "quality-output/$profile-render.log"
