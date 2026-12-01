@@ -8,7 +8,7 @@ export function dailySeed(day){
  return hash;
 }
 export function challengeResult(day,run,battle,enemy){
- if(run.seed!==dailySeed(day)||!['won','lost'].includes(run.status))throw Error('Not a completed daily run');
+ if(run.seed!==dailySeed(day)||run.length!==3||!['won','lost'].includes(run.status))throw Error('Not a completed daily run');
  const won=run.status==='won';
  if(won!==(battle.winner==='blue')||(won&&run.stage!==2))throw Error('Inconsistent daily result');
  const wins=won?3:run.stage;
@@ -22,4 +22,12 @@ export function bestResult(previous,next){
  const valid=r=>r&&r.version===1&&r.day===next.day&&Number.isInteger(r.wins)&&r.wins>=0&&r.wins<=3&&Number.isInteger(r.percent)&&r.percent>=0&&r.percent<=100&&r.score===r.wins*1000+r.percent;
  if(!valid(next))throw Error('Invalid daily record');
  return valid(previous)&&previous.score>=next.score?previous:next;
+}
+
+export function careerResult(previous,run){
+ if(![3,6].includes(run.length)||!['won','lost'].includes(run.status)||!Number.isInteger(run.stage)||run.stage<0||run.stage>=run.length)throw Error('Not a completed trial');
+ const valid=previous&&previous.version===1&&['completed','wins','best'].every(k=>Number.isSafeInteger(previous[k])&&previous[k]>=0)&&previous.wins<=previous.completed&&previous.best<=6;
+ const old=valid?previous:{version:1,completed:0,wins:0,best:0};
+ const wins=run.status==='won'?run.length:run.stage;
+ return {version:1,completed:old.completed+1,wins:old.wins+(run.status==='won'?1:0),best:Math.max(old.best,wins)};
 }
