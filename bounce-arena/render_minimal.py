@@ -290,7 +290,7 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
         return im.tobytes()
     with tempfile.TemporaryDirectory() as tmp:
         wav=pathlib.Path(tmp)/'sound.wav';audio(r,wav,len(frames)+intro_frames+outro_frames,size,intro_frames=intro_frames,finish_cues=finish_cues)
-        proc=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size',f'{width}x{height}','-framerate',str(FPS),'-i','-','-i',str(wav),*encoding_args(profile,master),out],stdin=subprocess.PIPE)
+        proc=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size',f'{width}x{height}','-framerate',str(FPS),'-i','-','-i',str(wav),*encoding_args(profile,master or quality=='upload'),out],stdin=subprocess.PIPE)
         try:
             if intro_frames:
                 intro=frame(frames[0],'intro')
