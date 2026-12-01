@@ -26,6 +26,7 @@ class Fighter:
     damage:float=0.
     charge:float=0.
     ember_cd:float=0.
+    last_wall:dict=field(default_factory=dict)
 
 @dataclass
 class Arena:
@@ -34,6 +35,7 @@ class Arena:
     size:float=SIZE
     radius:float=R
     thorn_rules:ThornRules=LEGACY
+    anti_stagnation:bool=True
     fighters:list=field(init=False)
     hazards:list=field(default_factory=list)
     events:list=field(default_factory=list)
@@ -56,6 +58,15 @@ class Arena:
     def wall(self,i,axis,wall):
         f=self.fighters[i];f.charge=min(5,f.charge+.5+abs(f.v[axis])/SPEED);p=f.p.copy();p[axis]=wall;self.emit('bounce',i,p)
         extra.on_wall(self,i,axis,wall,SPEED,HZ)
+        if self.anti_stagnation:
+            speed=math.hypot(*f.v); tangent=1-axis
+            previous=f.last_wall.get((axis,wall)); f.last_wall[(axis,wall)]=p[tangent]
+            if speed and (abs(f.v[tangent])/speed<.16 or (previous is not None and abs(previous-p[tangent])<self.radius*.45)):
+                sign=1 if f.v[tangent]>0 else -1 if f.v[tangent]<0 else (1 if p[tangent]<self.size/2 else -1)
+                fraction=max(.23,min(.88,abs(f.v[tangent])/speed+.14))
+                f.v[tangent]=sign*speed*fraction
+                f.v[axis]=math.copysign(speed*math.sqrt(1-fraction*fraction),f.v[axis])
+                self.emit('redirect',i,p)
         if f.role=='Venom' and all(h['owner']!=i or h['kind']!='thorn' or math.dist(p,h['p'])>self.thorn_rules.spacing or self.thorn_rules.spacing==0 for h in self.hazards):
             rules=self.thorn_rules
             expiry=MAX_TIME*HZ+1 if rules.lifetime is None else self.step+round(rules.lifetime*HZ)
@@ -176,8 +187,8 @@ class Arena:
     def snapshot(self):
         return (self.step,tuple(tuple(f.p) for f in self.fighters),tuple(f.hp for f in self.fighters),tuple((h['kind'],h['owner'],tuple(h['p']),h['axis'],h['born'],h['expiry']) for h in self.hazards),self.latch,tuple(f.poison for f in self.fighters),tuple(f.angle for f in self.fighters))
 
-def simulate(seed,roles=('Leech','Venom'),capture=False,*,size=SIZE,radius=R,thorn_rules=LEGACY):
-    a=Arena(seed,tuple(roles),size,radius,thorn_rules);frames=[]
+def simulate(seed,roles=('Leech','Venom'),capture=False,*,size=SIZE,radius=R,thorn_rules=LEGACY,anti_stagnation=True):
+    a=Arena(seed,tuple(roles),size,radius,thorn_rules,anti_stagnation);frames=[]
     for step in range(MAX_TIME*HZ):
         a.step=step;a.advance()
         if capture and (step%2==0 or a.finished):frames.append(a.snapshot())
