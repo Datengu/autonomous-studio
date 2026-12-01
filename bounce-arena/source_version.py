@@ -1,7 +1,7 @@
 """Fail closed on resume if any production source has changed."""
 import hashlib
 from pathlib import Path
-FILES=('arena.py','advanced.py','balance.py','contact.py','expansion.py','projectiles.py','thorns.py','motion_quality.py','select_arena.py','render_minimal.py','scaled_draw.py','platform_preview.py','batch_arena.py','cup.py','session.py','source_version.py','video_presentation.py','rivalry.py')
+FILES=('arena.py','advanced.py','balance.py','contact.py','expansion.py','projectiles.py','thorns.py','motion_quality.py','select_arena.py','render_minimal.py','scaled_draw.py','platform_preview.py','batch_arena.py','cup.py','session.py','source_version.py','video_presentation.py','rivalry.py','special.py')
 def fingerprint():
     root=Path(__file__).resolve().parent;h=hashlib.sha256()
     for name in FILES:
