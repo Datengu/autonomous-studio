@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from thorns import LEGACY, ThornRules, triangle, touches
 import expansion as extra
 import advanced as adv
+import contact
 import projectiles as shots
 from balance import Balance, V5
 SIZE=600; R=25; HZ=120; DT=1/HZ; MAX_TIME=75
@@ -49,6 +50,8 @@ class Arena:
     thorn_rules:ThornRules=LEGACY
     anti_stagnation:bool=True
     balance:Balance=V5
+    motion:str=contact.LEGACY
+    contact_armed:bool=True
     fighters:list=field(init=False)
     hazards:list=field(default_factory=list)
     projectiles:list=field(default_factory=list)
@@ -61,6 +64,7 @@ class Arena:
     last_damage_step:int=-1
     max_damage_gap:int=0
     def __post_init__(self):
+        if self.motion not in contact.MOTIONS:raise ValueError("Invalid motion version")
         if len(self.roles)!=2 or any(r not in ROSTER for r in self.roles):raise ValueError('Invalid fighters')
         if not (400 <= self.size <= 1000 and 15 <= self.radius <= self.size*.1):raise ValueError('Invalid arena geometry')
         rng=random.Random(self.seed)
@@ -164,16 +168,21 @@ class Arena:
                     if f.p[j]<self.radius or f.p[j]>self.size-self.radius:
                         wall=0 if f.p[j]<self.radius else self.size;f.p[j]=2*(self.radius if wall==0 else self.size-self.radius)-f.p[j];f.v[j]*=-1;self.wall(i,j,wall)
             n,d=self.separate()
+            if self.motion==contact.CORRECTED and d>=2*self.radius+contact.REARM_GAP:self.contact_armed=True
             if d<2*self.radius:
-                rel=sum((fs[0].v[j]-fs[1].v[j])*n[j] for j in range(2))
+                drag=[contact.effective(f,self.step) for f in fs] if self.motion==contact.CORRECTED else (1.,1.)
+                rel=sum((fs[0].v[j]*drag[0]-fs[1].v[j]*drag[1])*n[j] for j in range(2))
                 if rel>0:
-                    approach=[max(0,sum(f.v[j]*n[j]*(1 if i==0 else -1) for j in range(2))/SPEED) for i,f in enumerate(fs)]
-                    for j in range(2):fs[0].v[j]-=rel*n[j];fs[1].v[j]+=rel*n[j]
-                    blocked=extra.on_impact(self,SPEED,approach)
+                    approach=[max(0,sum(f.v[j]*drag[i]*n[j]*(1 if i==0 else -1) for j in range(2))/SPEED) for i,f in enumerate(fs)]
+                    for j in range(2):fs[0].v[j]-=rel*n[j]/drag[0];fs[1].v[j]+=rel*n[j]/drag[1]
+                    fresh=self.motion==contact.LEGACY or self.contact_armed
+                    blocked=extra.on_impact(self,SPEED,approach) if fresh else set()
                     for f in fs:
                         extra.normalize(f,SPEED)
-                    self.emit('impact',0,[(fs[0].p[j]+fs[1].p[j])/2 for j in range(2)])
-                    eligible=[i for i,f in enumerate(fs) if f.role=='Leech' and f.cooldown<=0 and i not in blocked]
+                    if self.motion==contact.CORRECTED:
+                        contact.repair(fs,n,self.step);self.contact_armed=False
+                    if fresh:self.emit('impact',0,[(fs[0].p[j]+fs[1].p[j])/2 for j in range(2)])
+                    eligible=[i for i,f in enumerate(fs) if fresh and f.role=='Leech' and f.cooldown<=0 and i not in blocked]
                     if len(eligible)==2:
                         # The stronger approach and accumulated wall-impact charge win a latch contest.
                         power=[f.charge+2*approach[i] for i,f in enumerate(fs)]
@@ -244,8 +253,8 @@ class Arena:
     def snapshot(self):
         return (self.step,tuple(tuple(f.p) for f in self.fighters),tuple(f.hp for f in self.fighters),tuple((h['kind'],h['owner'],tuple(h['p']),h['axis'],h['born'],h['expiry']) for h in self.hazards)+tuple(('projectile',p.owner,tuple(p.p),0,self.step,self.step+p.remaining) for p in self.projectiles)+tuple(('fuse_charge',i,tuple(f.p),0,f.fuse_born,f.fuse_due) for i,f in enumerate(self.fighters) if f.role=='Fuse')+adv.snapshot(self)+tuple(('silk_slow',i,tuple(f.p),0,self.step,f.silk_until) for i,f in enumerate(self.fighters) if self.step<f.silk_until),self.latch,tuple(f.poison for f in self.fighters),tuple(f.angle for f in self.fighters))
 
-def simulate(seed,roles=('Leech','Venom'),capture=False,*,size=SIZE,radius=R,thorn_rules=LEGACY,anti_stagnation=True,balance=V5,capture_activity=False):
-    a=Arena(seed,tuple(roles),size,radius,thorn_rules,anti_stagnation,balance);frames=[]
+def simulate(seed,roles=('Leech','Venom'),capture=False,*,size=SIZE,radius=R,thorn_rules=LEGACY,anti_stagnation=True,balance=V5,capture_activity=False,motion=contact.LEGACY):
+    a=Arena(seed,tuple(roles),size,radius,thorn_rules,anti_stagnation,balance,motion);frames=[]
     for step in range(MAX_TIME*HZ):
         a.step=step;a.advance()
         if capture and (step%2==0 or a.finished):frames.append(a.snapshot())
