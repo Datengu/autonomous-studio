@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert a.read_bytes()==b.read_bytes()
     with wave.open(str(a),'rb') as file:
         assert (file.getnchannels(),file.getsampwidth(),file.getframerate())==(2,2,SAMPLE_RATE)
-        assert file.getnframes()==frame_count(len(replay['events']))*SAMPLES_PER_FRAME
+        assert file.getnframes()==frame_count(replay)*SAMPLES_PER_FRAME
         pcm=array('h');pcm.frombytes(file.readframes(file.getnframes()))
         if sys.byteorder!='little':pcm.byteswap()
         assert 1000<max(map(abs,pcm))<=round(.85*32767)
