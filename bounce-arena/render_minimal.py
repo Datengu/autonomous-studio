@@ -4,6 +4,7 @@ from collections import deque
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scaled_draw import ScaledDraw
+from export_quality import PROFILES,layout,compose_frame,encoding_args
 from video_presentation import PRESENTATIONS,timing,palette,fit_font,bright,body_color,flame,hit_sparks
 from balance import BALANCES,V12
 from contact import MOTIONS,CORRECTED
@@ -50,11 +51,10 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
     SIZE,R=size,radius
     DISPLAY=int(display);X=(W-DISPLAY)//2 if left is None else int(left);CX=X+DISPLAY//2
     if not (400<=DISPLAY<=660 and 0<=X<=W-DISPLAY):raise ValueError('invalid display geometry')
-    if quality not in ("draft","production"):raise ValueError("invalid quality")
-    scale=1.5 if quality=="production" else 1.
-    width,height=round(W*scale),round(H*scale)
-    board_px=round(DISPLAY*scale)
-    raster_px=board_px*2 if quality=="production" else int(SIZE)
+    if quality not in PROFILES:raise ValueError("invalid quality")
+    profile,(width,height),canvas_size,board_px,raster_px=layout(quality,W,H,DISPLAY,SIZE)
+    scale=profile.ui_scale
+    master=quality=="master"
     board_scale=raster_px/SIZE
     hpfont=ImageFont.truetype(FONT,max(16,round(R*.96)))
     if vivid:
@@ -72,7 +72,7 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
     finish_cues=[(intro_frames+len(frames)+i,k,x) for i,k,x in ending_cues]
     if roles[0]==roles[1]:colors=[(255,100,130),(65,196,255)]
     if vivid:colors=palette(roles,colors)
-    base=Image.new('RGB',(width,height),(2,3,5) if vivid else (7,9,14));d=ScaledDraw(base,scale)
+    base=Image.new('RGB',canvas_size,(2,3,5) if vivid else (7,9,14));d=ScaledDraw(base,scale)
     if outro_label is not None and (not isinstance(outro_label,str) or not 1<=len(outro_label)<=40):raise ValueError('invalid outro label')
     if chapter is not None and (not isinstance(chapter,str) or not 1<=len(chapter)<=36):raise ValueError('invalid chapter label')
     if vivid:
@@ -264,7 +264,8 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
             elif role=='Ricochet':
                 g.arc((x-R+5,y-R+5,x+R-5,y+R-5),-35,35,fill=(255,246,180),width=5)
             g.text((x,y),str(math.ceil(hp[i])),font=hpfont_short if vivid and math.ceil(hp[i])<100 else hpfont,anchor='mm',fill='white',stroke_width=3 if vivid else 2,stroke_fill=(10,12,18))
-        im.paste(arena.resize((board_px,board_px),Image.Resampling.LANCZOS) if raster_px!=board_px else arena,(round(X*scale),round(Y*scale)));status='WHO WINS?' if phase=='intro' else ('DRAW' if r['winner'] is None else roles[r['winner']].upper()+' WINS') if phase=='outro' else 'LIFE DRAIN' if latch else 'OVERTIME' if t>=50 else '';color='white'
+        if not master:im.paste(arena.resize((board_px,board_px),Image.Resampling.LANCZOS) if raster_px!=board_px else arena,(round(X*scale),round(Y*scale)))
+        status='WHO WINS?' if phase=='intro' else ('DRAW' if r['winner'] is None else roles[r['winner']].upper()+' WINS') if phase=='outro' else 'LIFE DRAIN' if latch else 'OVERTIME' if t>=50 else '';color='white'
         if phase=='outro' and r['winner'] is not None:
             color=colors[r['winner']]
             if cup is not None:
@@ -285,10 +286,11 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
         if phase=='outro' and outro_label:
             d.text((CX,1090 if detail else 1042),outro_label,font=fit_font(FONT,outro_label,DISPLAY*.95,start=30),anchor='mm',fill=(225,232,241))
         elif footer=='CUP CHAMPION' or (not vivid and not detail):d.text((CX,1090 if detail else 1042),footer,font=f30,anchor='mm',fill=color if footer=='CUP CHAMPION' else (177,187,205))
+        if master:im=compose_frame(im,arena,(width,height),board_px,(round(X*profile.output_scale),round(Y*profile.output_scale)))
         return im.tobytes()
     with tempfile.TemporaryDirectory() as tmp:
         wav=pathlib.Path(tmp)/'sound.wav';audio(r,wav,len(frames)+intro_frames+outro_frames,size,intro_frames=intro_frames,finish_cues=finish_cues)
-        proc=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size',f'{width}x{height}','-framerate',str(FPS),'-i','-','-i',str(wav),'-c:v','libx264','-threads','4','-preset','fast' if quality=='production' else 'ultrafast','-crf','16' if quality=='production' else '20','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart',out],stdin=subprocess.PIPE)
+        proc=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size',f'{width}x{height}','-framerate',str(FPS),'-i','-','-i',str(wav),*encoding_args(profile,master),out],stdin=subprocess.PIPE)
         try:
             if intro_frames:
                 intro=frame(frames[0],'intro')
@@ -304,5 +306,5 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
     print({k:r[k] for k in ('seed','roles','winner','hp','seconds','finished')})
 if __name__=='__main__':
     import argparse
-    p=argparse.ArgumentParser();p.add_argument('seed',type=int);p.add_argument('first',choices=ROSTER);p.add_argument('second',choices=ROSTER);p.add_argument('out');p.add_argument('size',type=float,nargs='?',default=500);p.add_argument('radius',type=float,nargs='?',default=42.5);p.add_argument('--legacy',action='store_true');p.add_argument('--display',type=int,default=600);p.add_argument('--left',type=int);p.add_argument('--original-motion',action='store_true');p.add_argument('--quality',choices=('draft','production'),default='production');p.add_argument('--balance',choices=BALANCES,default='v12');p.add_argument('--motion',choices=MOTIONS,default=CORRECTED);p.add_argument('--presentation',choices=PRESENTATIONS,default='classic');p.add_argument('--win-chances',action='store_true');p.add_argument('--static-finish',action='store_true');a=p.parse_args()
-    render(a.seed,(a.first,a.second),a.out,a.size,a.radius,thorn_rules=LEGACY if a.legacy else PRODUCTION,anti_stagnation=not a.original_motion,display=a.display,left=(28 if a.display==600 else None) if a.left is None else a.left,quality=a.quality,balance=BALANCES[a.balance],motion=a.motion,presentation=a.presentation,win_chances=a.win_chances,animated_finish=not a.static_finish)
+    p=argparse.ArgumentParser();p.add_argument('seed',type=int);p.add_argument('first',choices=ROSTER);p.add_argument('second',choices=ROSTER);p.add_argument('out');p.add_argument('size',type=float,nargs='?',default=500);p.add_argument('radius',type=float,nargs='?',default=42.5);p.add_argument('--legacy',action='store_true');p.add_argument('--display',type=int,default=600);p.add_argument('--left',type=int);p.add_argument('--original-motion',action='store_true');p.add_argument('--quality',choices=tuple(PROFILES),default='production');p.add_argument('--chapter');p.add_argument('--balance',choices=BALANCES,default='v12');p.add_argument('--motion',choices=MOTIONS,default=CORRECTED);p.add_argument('--presentation',choices=PRESENTATIONS,default='classic');p.add_argument('--win-chances',action='store_true');p.add_argument('--static-finish',action='store_true');a=p.parse_args()
+    render(a.seed,(a.first,a.second),a.out,a.size,a.radius,thorn_rules=LEGACY if a.legacy else PRODUCTION,anti_stagnation=not a.original_motion,display=a.display,left=(28 if a.display==600 else None) if a.left is None else a.left,quality=a.quality,balance=BALANCES[a.balance],motion=a.motion,presentation=a.presentation,win_chances=a.win_chances,animated_finish=not a.static_finish,chapter=a.chapter)
