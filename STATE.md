@@ -86,3 +86,6 @@ Owner requested TikTok-style placeholder overlay to judge centered vs offset and
 
 ### Owner layout decision
 Owner reviewed the moving mock-interface comparison and explicitly prefers offset 600px board (left 28px, right 92px), because it maximizes visible arena size without mock control overlap. Supersedes provisional centered 540px recommendation. Adopt offset 600 as production default in subsequent renderer and batch changes; retain centered alternatives and separate mock exports. Keep 500/42.5 physics unchanged. Validate across more seeds and acknowledge device-specific UI variation.
+
+### Character design bank
+Owner requested as many concepts as possible before implementation. Created bounce-arena/character-bank.md with 80 provisional new fighters across eight categories, excluding existing four. Prioritize Laser, Ember, Ricochet, Flail, Rebound, Echo; avoid redundant mechanics and ensure independent damage even for reactive fighters. No new fighters implemented in this design turn. Next update offset 600 production defaults, then implement/test one or two distinctive fighters at a time.
