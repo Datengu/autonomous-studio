@@ -4,6 +4,7 @@ from collections import deque
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scaled_draw import ScaledDraw
+from sound_design import write_audio as tactile_audio
 from video_presentation import PRESENTATIONS,timing,palette,fit_font,bright,body_color,flame,hit_sparks
 from balance import BALANCES,V8
 from contact import MOTIONS,CORRECTED
@@ -218,7 +219,7 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
         elif not vivid or footer=='CUP CHAMPION':d.text((CX,1042),footer,font=f30,anchor='mm',fill=color if footer=='CUP CHAMPION' else (177,187,205))
         return im.tobytes()
     with tempfile.TemporaryDirectory() as tmp:
-        wav=pathlib.Path(tmp)/'sound.wav';audio(r,wav,len(frames)+intro_frames+outro_frames,size,intro_frames=intro_frames)
+        wav=pathlib.Path(tmp)/'sound.wav';(tactile_audio if vivid else audio)(r,wav,len(frames)+intro_frames+outro_frames,size,intro_frames=intro_frames)
         proc=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size',f'{width}x{height}','-framerate',str(FPS),'-i','-','-i',str(wav),'-c:v','libx264','-threads','4','-preset','fast' if quality=='production' else 'ultrafast','-crf','16' if quality=='production' else '20','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart',out],stdin=subprocess.PIPE)
         try:
             if intro_frames:
