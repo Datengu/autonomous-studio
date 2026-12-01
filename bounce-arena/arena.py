@@ -99,10 +99,17 @@ class Arena:
                     self.emit('impact',0,[(fs[0].p[j]+fs[1].p[j])/2 for j in range(2)])
                     eligible=[i for i,f in enumerate(fs) if f.role=='Leech' and f.cooldown<=0]
                     if len(eligible)==2:
-                        # A mirror collision drains both; neither side receives priority.
-                        for i in eligible:
-                            self.hurt(1-i,9+3*fs[i].charge+8*approach[i],i,'clash');fs[i].cooldown=1.;fs[i].charge=0
-                    elif eligible:
+                        # The stronger approach and accumulated wall-impact charge win a latch contest.
+                        power=[f.charge+2*approach[i] for i,f in enumerate(fs)]
+                        for f in fs:f.charge=0.
+                        if abs(power[0]-power[1])>.05:
+                            eligible=[int(power[1]>power[0])]
+                            fs[1-eligible[0]].cooldown=1.5
+                        else:
+                            for i in eligible:
+                                self.hurt(1-i,12,i,'clash');fs[i].cooldown=1.
+                            eligible=[]
+                    if eligible:
                         i=eligible[0];self.latch=(i,round(1.05*HZ));fs[i].v=[z*.53 for z in fs[i].v];self.emit('latch',i,fs[i].p)
         for i,f in enumerate(fs):
             if f.role=='Orbit' and f.cooldown<=0:
@@ -119,6 +126,19 @@ class Arena:
                     if h['kind']=='thorn' and h['owner']!=i and any(math.dist(b,h['p'])<=28 for b in blades):self.emit('cut',i,h['p'])
                     else:kept.append(h)
                 self.hazards=kept
+        # A strong shockwave can also clear nearby opposing thorns as its front passes.
+        waves=[h for h in self.hazards if h['kind']=='wave']
+        kept=[]
+        for h in self.hazards:
+            cutter=None
+            if h['kind']=='thorn':
+                for w in waves:
+                    radius=(self.step-w['born'])*DT*330
+                    if w['owner']!=h['owner'] and radius<=140 and abs(math.dist(w['p'],h['p'])-radius)<=12:
+                        cutter=w['owner'];break
+            if cutter is None:kept.append(h)
+            else:self.emit('shatter',cutter,h['p'])
+        self.hazards=kept
         for h in self.hazards:
             owner=h['owner'];target=1-owner;g=fs[target];dist=math.dist(h['p'],g.p)
             if h['kind']=='thorn' and g.hazard_cd<=0 and dist<R+23:
