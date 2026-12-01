@@ -44,5 +44,5 @@ class Special(unittest.TestCase):
     def test_capture(self):
         pairs=[p for p in itertools.combinations_with_replacement(ROSTER,2) if 'Boomerang' in p or 'Splitter' in p]
         with ProcessPoolExecutor(max_workers=4) as pool:rows=list(pool.map(captured,itertools.product(pairs,(25500,25501))))
-        self.assertEqual(len(rows),58);self.assertLessEqual(max(rows),8)
+        self.assertEqual(len(rows),2*(2*len(ROSTER)-1));self.assertLessEqual(max(rows),8)
 if __name__=='__main__':unittest.main()
