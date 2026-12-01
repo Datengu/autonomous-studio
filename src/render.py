@@ -35,7 +35,7 @@ def frame(e=None,t=0,phase='battle',beat=None,step=0):
     d.rounded_rectangle((20,225,700,1010),24,fill='#1b2a40',outline='#40536b',width=2)
     for y in (480,705):d.line((40,y,680,y),fill='#30435a',width=2)
     d.line((360,245,360,985),fill='#30435a',width=2)
-    d.text((360,65),'EVOLUTION ARENA',font=b,anchor='mm',fill='white')
+    d.text((360,65),'TRIOMORPH TRIALS',font=b,anchor='mm',fill='white')
     d.text((360,115),'THREE CREATURES. ONE WINNER.',font=s,anchor='mm',fill='#a8bbd5')
     for side in (0,1):
         x=175+370*side;hp=sum(u['hp'] for k,u in units.items() if int(k[0])==side);color=colors[side]
