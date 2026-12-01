@@ -31,7 +31,7 @@ def on_impact(a,base,approach):
         if f.role=='Ricochet':
             speed=speed_for(f,base)
             if speed>=430 and approach[i]>=.6:blocked.add(1-i)
-            attacks.append((i,(RICO_BASE+(speed-base)*RICO_SCALE)*(.65+.35*min(1.,approach[i]))))
+            attacks.append((i,(a.balance.rico_base+(speed-base)*a.balance.rico_scale)*(.65+.35*min(1.,approach[i]))))
     for i,dmg in attacks:
         a.hurt(1-i,dmg,i,'ram');a.fighters[i].charge=0.
     return blocked
@@ -45,6 +45,6 @@ def leave_trails(a,hz):
 def touch(a,h,dist,hz):
     target=1-h['owner'];f=a.fighters[target]
     if h['kind']=='ember' and f.ember_cd<=0 and dist<=a.radius+EMBER_RADIUS:
-        a.hurt(target,EMBER_DAMAGE,h['owner'],'burn');f.ember_cd=EMBER_COOLDOWN
+        a.hurt(target,a.balance.ember_damage,h['owner'],'burn');f.ember_cd=EMBER_COOLDOWN
     elif h['kind']=='mine' and a.step-h['born']>=round(MINE_ARM*hz) and dist<=a.radius+MINE_RADIUS:
-        a.hurt(target,MINE_DAMAGE,h['owner'],'blast');a.emit('explosion',h['owner'],h['p']);h['expiry']=a.step
+        a.hurt(target,a.balance.mine_damage,h['owner'],'blast');a.emit('explosion',h['owner'],h['p']);h['expiry']=a.step
