@@ -11,7 +11,8 @@ from arena import simulate, ROSTER, SIZE, R, HZ, FUSE_RADIUS
 from thorns import LEGACY, PRODUCTION, triangle
 from advanced import BALL_R,ECHO_R,SILK_WIDTH
 from special import BOOM_R,MINI_R
-from final_roster import STAR_WIDTH,LANCE_WIDTH,PRISM_WIDTH,TURRET_R
+from final_roster import ROSTER as FINAL_ROSTER
+from final_visuals import HAZARDS as FINAL_HAZARDS,draw_hazard as draw_final_hazard,draw_body as draw_final_body
 from expansion import EMBER_RADIUS, MINE_RADIUS, MINE_ARM, RICO_MAX
 W,H=720,1280; X,Y=28,310; FPS=60; INTRO=90; OUTRO=150
 FONT='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
@@ -58,7 +59,7 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
         d.text((CX,213),'VS',font=f24,anchor='mm',fill='white')
     else:
         d.text((CX,180),chapter or 'BOUNCE ARENA',font=f18,anchor='mm',fill=(130,140,160))
-        d.text((CX-20,235),roles[0].upper(),font=f42,anchor='rm',fill=colors[0]);d.text((CX,235),'×',font=f30,anchor='mm',fill='white');d.text((CX+20,235),roles[1].upper(),font=f42,anchor='lm',fill=colors[1])
+        d.text((CX-20,235),roles[0].upper(),font=fit_font(FONT,roles[0].upper(),CX-24,start=42),anchor='rm',fill=colors[0]);d.text((CX,235),'×',font=f30,anchor='mm',fill='white');d.text((CX+20,235),roles[1].upper(),font=fit_font(FONT,roles[1].upper(),W-CX-24,start=42),anchor='lm',fill=colors[1])
     d.rounded_rectangle((X-3,Y-3,X+DISPLAY+3,Y+DISPLAY+3),4,fill=(225,232,241) if vivid else (105,115,135))
     board=Image.new('RGB',(raster_px,raster_px),(5,7,11) if vivid else (12,15,22))
     history=[deque(maxlen=20 if vivid else 16),deque(maxlen=20 if vivid else 16)];recent=deque();ei=0
@@ -79,30 +80,8 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
                 rr=MINI_R
                 g.ellipse((x-rr,y-rr,x+rr,y+rr),fill=body_color(col),outline=bright(col,.55),width=2)
                 g.ellipse((x-4,y-4,x+4,y+4),fill=bright(col,.8))
-            elif kind=='magnet_ring':
-                rr=axis;fade=max(.15,(expiry-step)/(expiry-born));c=tuple(round(v*fade*.65) for v in col)
-                g.ellipse((x-rr,y-rr,x+rr,y+rr),outline=c,width=3)
-                for k in range(8):
-                    a=k*math.tau/8;d=rr*(.65+.3*fade)
-                    g.line((x+math.cos(a)*d,y+math.sin(a)*d,x+math.cos(a)*(d-17),y+math.sin(a)*(d-17)),fill=col,width=3)
-            elif kind=='star_node':
-                g.polygon([(x+math.cos(k*math.pi/4)*rad,y+math.sin(k*math.pi/4)*rad) for k,rad in enumerate((10,4,10,4,10,4,10,4))],fill=col,outline=bright(col,.65))
-            elif kind=='star_link':
-                qx,qy=axis;g.line((x,y,qx,qy),fill=tuple(round(v*.48) for v in col),width=round(STAR_WIDTH*2))
-                g.line((x,y,qx,qy),fill=bright(col,.55),width=2)
-            elif kind=='lance_beam':
-                qx,qy=axis;dx,dy=qx-x,qy-y;length=math.hypot(dx,dy)
-                if length>1e-6:
-                    ux,uy=dx/length,dy/length;w=LANCE_WIDTH
-                    g.polygon([(x-uy*w,y+ux*w),(qx,qy),(x+uy*w,y-ux*w)],fill=col,outline=bright(col,.7))
-            elif kind=='prism_beam':
-                qx,qy=axis;g.line((x,y,qx,qy),fill=col,width=round(PRISM_WIDTH*2))
-                g.line((x,y,qx,qy),fill=bright(col,.85),width=2)
-            elif kind=='turret':
-                rr=TURRET_R;a=math.atan2(p[1-owner][1]-y,p[1-owner][0]-x)
-                g.ellipse((x-rr,y-rr,x+rr,y+rr),fill=body_color(col),outline=bright(col,.55),width=3)
-                g.line((x,y,x+math.cos(a)*(rr+8),y+math.sin(a)*(rr+8)),fill=col,width=5)
-                g.ellipse((x-3,y-3,x+3,y+3),fill=bright(col,.7))
+            elif kind in FINAL_HAZARDS:
+                draw_final_hazard(g,kind,owner,x,y,axis,born,expiry,step,p,col)
             elif kind=='silk':
                 qx,qy=axis;fade=max(.18,(expiry-step)/(expiry-born));c=tuple(round(15+(v-15)*fade*.85) for v in col)
                 g.line((x,y,qx,qy),fill=bright(c,.18) if vivid else c,width=round(2*SILK_WIDTH))
@@ -230,20 +209,8 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
             elif role=='Splitter':
                 for a in (math.pi/2,-math.pi/2):
                     xx=x+math.cos(a)*(R+5);yy=y+math.sin(a)*(R+5);g.ellipse((xx-6,yy-6,xx+6,yy+6),fill=col,outline=bright(col,.6),width=2)
-            elif role=='Magnet':
-                for a in (0,180):g.arc((x-R-6,y-R-6,x+R+6,y+R+6),a+18,a+162,fill=col,width=5)
-            elif role=='Constellation':
-                for k in range(3):
-                    a=k*math.tau/3+angles[i];xx=x+math.cos(a)*(R+5);yy=y+math.sin(a)*(R+5)
-                    g.ellipse((xx-4,yy-4,xx+4,yy+4),fill=bright(col,.6))
-            elif role=='Lance':
-                for k in (-.3,.3):
-                    a=ang+k;g.line((x+math.cos(a)*(R-6),y+math.sin(a)*(R-6),x+math.cos(a)*(R+8),y+math.sin(a)*(R+8)),fill=col,width=3)
-            elif role=='Prism':
-                g.polygon([(x+math.cos(k*math.tau/3+angles[i])*(R+7),y+math.sin(k*math.tau/3+angles[i])*(R+7)) for k in range(3)],outline=col,width=3)
-            elif role=='Sentinel':
-                for k in range(4):
-                    a=k*math.pi/2;g.line((x+math.cos(a)*(R-3),y+math.sin(a)*(R-3),x+math.cos(a)*(R+8),y+math.sin(a)*(R+8)),fill=col,width=5)
+            elif role in FINAL_ROSTER:
+                draw_final_body(g,role,x,y,R,angles[i],ang,col)
             elif role=='Weaver':
                 for k in range(6):
                     a=k*math.tau/6;g.line((x+math.cos(a)*(R-4),y+math.sin(a)*(R-4),x+math.cos(a)*(R+8),y+math.sin(a)*(R+8)),fill=col,width=2)
@@ -267,7 +234,7 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
         if phase=='fight' and not latch:
             for st,kind,side,px,py,amount in reversed(recent):
                 if kind in cues:status=cues[kind]+((f'  −{amount:.1f}'.rstrip('0').rstrip('.') if vivid else f'  −{amount:g}') if amount else '');color=colors[side];break
-        d.text((CX,974),status,font=f56 if phase=='outro' else f30,anchor='mm',fill=color)
+        d.text((CX,974),status,font=fit_font(FONT,status,min(DISPLAY+30,2*min(CX,W-CX)-16),start=56) if phase=='outro' else f30,anchor='mm',fill=color)
         footer='CUP CHAMPION' if final_chapter and phase=='outro' and r['winner'] is not None else f'{t:04.1f}s'
         if phase=='outro' and outro_label:
             d.text((CX,1042),outro_label,font=fit_font(FONT,outro_label,DISPLAY*.95,start=30),anchor='mm',fill=(225,232,241))
