@@ -2,12 +2,13 @@ import itertools,statistics,json,sys
 from concurrent.futures import ProcessPoolExecutor
 from arena import simulate,ROSTER
 from thorns import PRODUCTION
+from balance import V5
 NEW={'Rebound','Scatter','Fuse'}
 def run(job):
- pair,start,count=job; wins=[0,0]; draws=0; damages=[0,0]; duration=[]; active=[0,0]; both=0
+ pair,start,count,*presets=job; balance=presets[0] if presets else V5; wins=[0,0]; draws=0; damages=[0,0]; duration=[]; active=[0,0]; both=0
  for k in range(count):
   seed=start+k; rev=k%2; roles=pair[::-1] if rev else pair
-  r=simulate(seed,roles,size=500,radius=42.5,thorn_rules=PRODUCTION)
+  r=simulate(seed,roles,size=500,radius=42.5,thorn_rules=PRODUCTION,balance=balance)
   assert r['finished'],(pair,seed)
   if r['winner'] is None:draws+=1
   else:wins[r['winner']^rev]+=1
