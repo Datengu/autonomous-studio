@@ -18,3 +18,17 @@ Record post ID, platform, date/time, format, duration, entrants/seed, probabilit
 ## Release gate
 
 Verify full decode, 1080x1920 at 60 fps, original sound, correct labels/results, no spoiler bracket states, and readable text with real platform UI. 600-unit arena left=28 keeps the board right edge at 628 against approximate right controls beginning at 632. UI varies by device; a mock is not an official guarantee. Listen to actual exported audio before publishing. Check public name/handle availability and relevant trademark registers before committing to brand. Owner must approve account setup and first publication. No spending until audience evidence. No monetization promises.
+
+## Validated cup slate
+
+All five groups passed the production long-form selector with V12, 100-seed disjoint windows per round, 20–40 seconds of genuine combat each. These are internal plans, not five finished videos. Each fighter appears in one starting bracket.
+
+| Cup | Entrants in bracket order | Starting seed | Selected round seeds |
+|---|---|---:|---|
+| 01 | Lance, Prism, Orbit, Flail | 36000 | 36000, 36100, 36203 |
+| 02 | Magnet, Constellation, Pulse, Venom | 37300 | 37300, 37402, 37500 |
+| 03 | Leech, Miner, Echo, Weaver | 37600 | 37600, 37700, 37800 |
+| 04 | Rebound, Scatter, Splitter, Boomerang | 37900 | 37900, 38000, 38101 |
+| 05 | Ember, Fuse, Ricochet, Sentinel | 38200 | 38201, 38300, 38402 |
+
+Reproduce with `python cup.py <four names> <empty output directory> --start <starting seed> --count 100 --quality production`. The first cup uses the same outcomes as the previous draft preview; do not publish both versions as separate videos.
