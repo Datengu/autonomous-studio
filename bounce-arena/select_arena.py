@@ -3,6 +3,7 @@ import argparse, json, math
 from collections import Counter
 from arena import simulate, ROSTER, MAX_TIME
 from dataclasses import asdict
+from motion_quality import metrics
 from thorns import LEGACY, PRODUCTION
 
 def candidate(seed, roles, *, size=500, radius=42.5, thorn_rules=PRODUCTION,anti_stagnation=True):
@@ -15,7 +16,10 @@ def candidate(seed, roles, *, size=500, radius=42.5, thorn_rules=PRODUCTION,anti
     # Heuristic only: no viewership or retention claims. Prefer close active fights under 50s.
     score=(1-hp/100)+max(0,deficit)/100+min(ability_count,20)*.025-abs(duration-28)/70
     if duration>=50:score-=.35
-    return dict(size=size,radius=radius,thorn_rules=asdict(thorn_rules),anti_stagnation=anti_stagnation,seed=seed,roles=list(roles),winner=roles[w],winner_side=w,seconds=duration,remaining_hp=hp,max_deficit=deficit,damage=r['damage'],events=dict(counts),score=score)
+    motion=metrics(r,radius)
+    if anti_stagnation and motion["near_axis"]>3:return None
+    score-=.04*max(0,motion["longest_idle"]-3)+.5*motion["repeat_fraction"]+ .08*motion["near_axis"]
+    return dict(size=size,radius=radius,thorn_rules=asdict(thorn_rules),anti_stagnation=anti_stagnation,seed=seed,roles=list(roles),winner=roles[w],winner_side=w,seconds=duration,remaining_hp=hp,max_deficit=deficit,damage=r['damage'],events=dict(counts),score=score,motion=motion)
 
 def rank(roles,start=0,count=100,*,size=500,radius=42.5,thorn_rules=PRODUCTION,anti_stagnation=True):
     if len(roles)!=2 or any(r not in ROSTER for r in roles):raise ValueError('Invalid fighters')
