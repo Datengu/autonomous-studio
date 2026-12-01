@@ -3,7 +3,7 @@ import argparse, itertools, json, pathlib, random
 from contact import MOTIONS,CORRECTED
 from source_version import fingerprint
 from arena import ROSTER,simulate
-from balance import BALANCES,V6
+from balance import BALANCES,V8
 from thorns import PRODUCTION
 from select_arena import candidate
 from render_minimal import render,FPS,INTRO,OUTRO
@@ -34,7 +34,7 @@ def schedule(order,seed):
     return rounds
 
 
-def plan(order,start,*,schedule_seed=1,count=40,limit=None,balance=V6,motion=CORRECTED):
+def plan(order,start,*,schedule_seed=1,count=40,limit=None,balance=V8,motion=CORRECTED):
     if not isinstance(start,int) or start<0 or not 1<=count<=1000:raise ValueError('invalid seed window')
     pairs=[(n,p) for n,round_pairs in enumerate(schedule(order,schedule_seed),1) for p in round_pairs]
     if limit is None:limit=len(pairs)
@@ -50,7 +50,7 @@ def plan(order,start,*,schedule_seed=1,count=40,limit=None,balance=V6,motion=COR
     return dict(format='prerecorded spectator playlist',selection_policy='First quality-qualified non-draw per disjoint seed window; screening may bias outcomes.',schedule_seed=schedule_seed,entrants=list(order),balance=balance.name,motion_version=motion,start=start,count=count,limit=limit,matches=items)
 
 
-def build(out,order,start,*,schedule_seed=1,count=40,limit=None,balance=V6,motion=CORRECTED,quality='production',render_limit=None):
+def build(out,order,start,*,schedule_seed=1,count=40,limit=None,balance=V8,motion=CORRECTED,quality='production',render_limit=None):
     out=pathlib.Path(out);out.mkdir(parents=True,exist_ok=True);path=out/'manifest.json'
     if path.exists():
         m=json.loads(path.read_text());spec=(list(order),start,schedule_seed,count,limit,balance.name,motion,quality)
@@ -86,6 +86,6 @@ def build(out,order,start,*,schedule_seed=1,count=40,limit=None,balance=V6,motio
     return m
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('out',type=pathlib.Path);p.add_argument('--start',type=int,default=10000);p.add_argument('--schedule-seed',type=int,default=1);p.add_argument('--count',type=int,default=40);p.add_argument('--limit',type=int);p.add_argument('--render-limit',type=int);p.add_argument('--balance',choices=BALANCES,default='v6');p.add_argument('--motion',choices=MOTIONS,default=CORRECTED);p.add_argument('--quality',choices=('draft','production'),default='production');p.add_argument('--plan-only',action='store_true');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('out',type=pathlib.Path);p.add_argument('--start',type=int,default=10000);p.add_argument('--schedule-seed',type=int,default=1);p.add_argument('--count',type=int,default=40);p.add_argument('--limit',type=int);p.add_argument('--render-limit',type=int);p.add_argument('--balance',choices=BALANCES,default='v8');p.add_argument('--motion',choices=MOTIONS,default=CORRECTED);p.add_argument('--quality',choices=('draft','production'),default='production');p.add_argument('--plan-only',action='store_true');a=p.parse_args()
     if a.plan_only:print(json.dumps(plan(tuple(ROSTER),a.start,schedule_seed=a.schedule_seed,count=a.count,limit=a.limit,balance=BALANCES[a.balance],motion=a.motion),indent=2))
     else:build(a.out,tuple(ROSTER),a.start,schedule_seed=a.schedule_seed,count=a.count,limit=a.limit,balance=BALANCES[a.balance],motion=a.motion,quality=a.quality,render_limit=a.render_limit)
