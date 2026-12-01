@@ -3,6 +3,8 @@ First qualifying battle per round (chronological seed order). Screening is discl
 because it can bias outcomes. Rendering never changes a battle's result.
 """
 import argparse, json, subprocess, pathlib
+from contact import MOTIONS,CORRECTED
+from source_version import fingerprint
 from arena import ROSTER, simulate
 from balance import BALANCES, V6
 from thorns import PRODUCTION
@@ -13,7 +15,7 @@ from platform_preview import preview
 
 LABELS=('CUP  /  SEMI-FINAL 1 OF 2','CUP  /  SEMI-FINAL 2 OF 2','CUP  /  FINAL')
 
-def plan(fighters,start,*,count=40,balance=V6):
+def plan(fighters,start,*,count=40,balance=V6,motion=CORRECTED):
     if len(fighters)!=4 or len(set(fighters))!=4 or any(f not in ROSTER for f in fighters):
         raise ValueError('choose four distinct roster fighters')
     if not isinstance(start,int) or start<0 or not 1<=count<=1000:
@@ -23,11 +25,11 @@ def plan(fighters,start,*,count=40,balance=V6):
         roles=tuple(fighters[i*2:i*2+2]) if i<2 else tuple(x['winner'] for x in matches[:2])
         lo=start+i*count
         for seed in range(lo,lo+count):
-            choice=candidate(seed,roles,balance=balance)
+            choice=candidate(seed,roles,balance=balance,motion=motion)
             if choice is not None:break
         else:raise RuntimeError(f'no qualifying fight in chapter {i+1}')
         matches.append(dict(choice,chapter=i+1,label=LABELS[i],seed_window=[lo,lo+count-1],attempts=seed-lo+1))
-    return dict(format='curated four-fighter cup',selection_policy='First quality-qualified non-draw in each disjoint seed window; no desired winner filter. Screening can bias results.',entrants=list(fighters),balance=balance.name,rounds=matches,champion=matches[-1]['winner'])
+    return dict(format='curated four-fighter cup',selection_policy='First quality-qualified non-draw in each disjoint seed window; no desired winner filter. Screening can bias results.',entrants=list(fighters),balance=balance.name,motion_version=motion,rounds=matches,champion=matches[-1]['winner'])
 
 def write_json(path,data):
     tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(data,indent=2)+'\n');tmp.replace(path)
@@ -43,16 +45,16 @@ def concat(paths,out,expected_frames,quality):
     actual=int(probe['streams'][0]['nb_frames']);assert actual==expected_frames,(actual,expected_frames)
     return dict(technical,frames=actual)
 
-def build(out,fighters,start,*,count=40,balance=V6,quality='production',mock=False):
+def build(out,fighters,start,*,count=40,balance=V6,motion=CORRECTED,quality='production',mock=False):
     out=pathlib.Path(out)
     if out.exists() and any(out.iterdir()):raise FileExistsError('choose an empty output directory')
-    manifest=plan(fighters,start,count=count,balance=balance)
-    out.mkdir(parents=True,exist_ok=True);manifest['quality']=quality;manifest['status']='planned';write_json(out/'manifest.json',manifest)
+    manifest=plan(fighters,start,count=count,balance=balance,motion=motion)
+    out.mkdir(parents=True,exist_ok=True);manifest['quality']=quality;manifest['source_fingerprint']=fingerprint();manifest['status']='planned';write_json(out/'manifest.json',manifest)
     paths=[];nframes=0
     for i,m in enumerate(manifest['rounds']):
-        roles=tuple(m['roles']);r=simulate(m['seed'],roles,True,size=500,radius=42.5,thorn_rules=PRODUCTION,balance=balance,capture_activity=True)
+        roles=tuple(m['roles']);r=simulate(m['seed'],roles,True,size=500,radius=42.5,thorn_rules=PRODUCTION,balance=balance,capture_activity=True,motion=motion)
         assert r['winner']==m['winner_side'] and r['activity']==m['activity'] and abs(r['hp'][r['winner']]-m['remaining_hp'])<1e-8
-        path=out/f'round-{i+1}.mp4';render(m['seed'],roles,str(path),500,42.5,thorn_rules=PRODUCTION,balance=balance,quality=quality,chapter=m['label'],final_chapter=i==2)
+        path=out/f'round-{i+1}.mp4';render(m['seed'],roles,str(path),500,42.5,thorn_rules=PRODUCTION,balance=balance,motion=motion,quality=quality,chapter=m['label'],final_chapter=i==2)
         frames=len(r['frames'])+INTRO+OUTRO;nframes+=frames;paths.append(path)
         m['video']=path.name;m['technical']=verify_video(path,frames/FPS,quality);m['frames']=frames
         write_json(out/'manifest.json',manifest)
@@ -63,6 +65,6 @@ def build(out,fighters,start,*,count=40,balance=V6,quality='production',mock=Fal
     print('PASS cup',manifest['champion'],manifest['technical'],flush=True);return manifest
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('fighters',choices=ROSTER,nargs=4);p.add_argument('out',type=pathlib.Path);p.add_argument('--start',type=int,default=9700);p.add_argument('--count',type=int,default=40);p.add_argument('--balance',choices=BALANCES,default='v6');p.add_argument('--quality',choices=('draft','production'),default='production');p.add_argument('--mock',action='store_true');p.add_argument('--plan-only',action='store_true');a=p.parse_args()
-    if a.plan_only:print(json.dumps(plan(a.fighters,a.start,count=a.count,balance=BALANCES[a.balance]),indent=2))
-    else:build(a.out,a.fighters,a.start,count=a.count,balance=BALANCES[a.balance],quality=a.quality,mock=a.mock)
+    p=argparse.ArgumentParser();p.add_argument('fighters',choices=ROSTER,nargs=4);p.add_argument('out',type=pathlib.Path);p.add_argument('--start',type=int,default=9700);p.add_argument('--count',type=int,default=40);p.add_argument('--balance',choices=BALANCES,default='v6');p.add_argument('--motion',choices=MOTIONS,default=CORRECTED);p.add_argument('--quality',choices=('draft','production'),default='production');p.add_argument('--mock',action='store_true');p.add_argument('--plan-only',action='store_true');a=p.parse_args()
+    if a.plan_only:print(json.dumps(plan(a.fighters,a.start,count=a.count,balance=BALANCES[a.balance],motion=a.motion),indent=2))
+    else:build(a.out,a.fighters,a.start,count=a.count,balance=BALANCES[a.balance],motion=a.motion,quality=a.quality,mock=a.mock)
