@@ -73,7 +73,6 @@ def render(seed,roles,out,size=SIZE,radius=R):
             if role=='Leech':
                 for sign in (-1,1):g.polygon([(x+math.cos(ang+a*sign)*rad,y+math.sin(ang+a*sign)*rad) for a,rad in ((.48,R-5),(.28,R+12),(.08,R-5))],fill=(255,233,232))
             elif role=='Pulse':g.ellipse((x-15,y-15,x+15,y+15),outline=col,width=2);g.ellipse((x-5,y-5,x+5,y+5),fill=col)
-            else:g.ellipse((x-7,y-7,x+7,y+7),fill=col)
             g.text((x,y),str(math.ceil(hp[i])),font=hpfont,anchor='mm',fill='white',stroke_width=2,stroke_fill=(10,12,18))
         im.paste(arena.resize((DISPLAY,DISPLAY),Image.Resampling.LANCZOS) if SIZE!=DISPLAY else arena,(X,Y));status='WHO WINS?' if phase=='intro' else ('DRAW' if r['winner'] is None else roles[r['winner']].upper()+' WINS') if phase=='outro' else 'LIFE DRAIN' if latch else 'OVERTIME' if t>=50 else '';color='white'
         if phase=='outro' and r['winner'] is not None:color=colors[r['winner']]
