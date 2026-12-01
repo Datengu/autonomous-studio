@@ -68,6 +68,6 @@ def build(out,fighters,start,*,count=40,balance=V12,motion=CORRECTED,quality='pr
     print('PASS cup',manifest['champion'],manifest['technical'],flush=True);return manifest
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('fighters',choices=ROSTER,nargs=4);p.add_argument('out',type=pathlib.Path);p.add_argument('--start',type=int,default=9700);p.add_argument('--count',type=int,default=40);p.add_argument('--balance',choices=BALANCES,default='v12');p.add_argument('--motion',choices=MOTIONS,default=CORRECTED);p.add_argument('--quality',choices=('draft','production'),default='production');p.add_argument('--mock',action='store_true');p.add_argument('--plan-only',action='store_true');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('fighters',choices=ROSTER,nargs=4);p.add_argument('out',type=pathlib.Path);p.add_argument('--start',type=int,default=9700);p.add_argument('--count',type=int,default=40);p.add_argument('--balance',choices=BALANCES,default='v12');p.add_argument('--motion',choices=MOTIONS,default=CORRECTED);p.add_argument('--quality',choices=('draft','production','master','upload'),default='production');p.add_argument('--mock',action='store_true');p.add_argument('--plan-only',action='store_true');a=p.parse_args()
     if a.plan_only:print(json.dumps(plan(a.fighters,a.start,count=a.count,balance=BALANCES[a.balance],motion=a.motion,long_form=True),indent=2))
     else:build(a.out,a.fighters,a.start,count=a.count,balance=BALANCES[a.balance],motion=a.motion,quality=a.quality,mock=a.mock)
