@@ -3,13 +3,13 @@ import math, sys, subprocess, tempfile, wave, pathlib
 from collections import deque
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from arena import simulate, ROSTER, SIZE, R, HZ
+from arena import simulate, ROSTER, SIZE, R, HZ, FUSE_RADIUS
 from thorns import LEGACY, PRODUCTION, triangle
 from expansion import EMBER_RADIUS, MINE_RADIUS, MINE_ARM, RICO_MAX
 W,H=720,1280; X,Y=28,310; FPS=60; INTRO=90; OUTRO=150
 FONT='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 f18,f24,f30,f42,f56=[ImageFont.truetype(FONT,n) for n in (18,24,30,42,56)]
-SOUNDS={'bounce':(270,120,.08,.22,.08),'impact':(150,48,.18,.5,.25),'latch':(520,110,.25,.4,.1),'poison':(770,170,.3,.42,.5),'release':(240,500,.12,.25,0),'blade':(980,360,.18,.5,.5),'cut':(1100,800,.09,.3,.6),'wave':(150,290,.22,.23,.08),'shock':(310,65,.25,.6,.18),'clash':(180,70,.19,.48,.4),'shatter':(840,250,.15,.34,.72),'burn':(620,210,.20,.34,.6),'mine':(500,640,.09,.18,.03),'blast':(100,35,.28,.62,.68),'ram':(160,45,.22,.62,.3),'charge':(370,700,.09,.12,.05),'discharge':(720,160,.16,.24,.23)}
+SOUNDS={'bounce':(270,120,.08,.22,.08),'impact':(150,48,.18,.5,.25),'latch':(520,110,.25,.4,.1),'poison':(770,170,.3,.42,.5),'release':(240,500,.12,.25,0),'blade':(980,360,.18,.5,.5),'cut':(1100,800,.09,.3,.6),'wave':(150,290,.22,.23,.08),'shock':(310,65,.25,.6,.18),'clash':(180,70,.19,.48,.4),'shatter':(840,250,.15,.34,.72),'burn':(620,210,.20,.34,.6),'mine':(500,640,.09,.18,.03),'blast':(100,35,.28,.62,.68),'ram':(160,45,.22,.62,.3),'charge':(370,700,.09,.12,.05),'discharge':(720,160,.16,.24,.23),'shot':(830,500,.07,.13,.18),'shot_hit':(510,230,.12,.33,.35),'fuse':(115,38,.38,.58,.65)}
 def audio(r,path,nframes,size=SIZE):
     sr=48000;a=np.zeros((nframes*800,2),np.float32);rng=np.random.default_rng(r['seed'])
     for st,kind,side,x,y,amount in r['events']:
@@ -33,13 +33,26 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
     d.rounded_rectangle((X-3,Y-3,X+DISPLAY+3,Y+DISPLAY+3),4,fill=(105,115,135))
     board=Image.new('RGB',(int(SIZE),int(SIZE)),(12,15,22))
     history=[deque(maxlen=16),deque(maxlen=16)];recent=deque();ei=0
-    cues={'blade':'BLADE HIT','cut':'THORN CUT','shock':'SHOCKWAVE HIT','poison':'POISONED','latch':'LIFE DRAIN','clash':'DRAIN CLASH','shatter':'THORNS SHATTERED','burn':'BURN','blast':'MINE HIT','ram':'RAM HIT','discharge':'CHARGE BROKEN'}
+    cues={'blade':'BLADE HIT','cut':'THORN CUT','shock':'SHOCKWAVE HIT','poison':'POISONED','latch':'LIFE DRAIN','clash':'DRAIN CLASH','shatter':'THORNS SHATTERED','burn':'BURN','blast':'MINE HIT','ram':'RAM HIT','discharge':'CHARGE BROKEN','shot_hit':'PROJECTILE HIT','fuse_hit':'BLAST HIT'}
     def frame(state,phase):
         nonlocal ei
         step,p,hp,hazards,latch,poison,angles=state;t=step/HZ;im=base.copy();d=ImageDraw.Draw(im);arena=board.copy();g=ImageDraw.Draw(arena)
+        charge_progress={owner:max(0,min(1,(step-born)/(expiry-born))) for kind,owner,_,_,born,expiry in hazards if kind=='fuse_charge'}
         for kind,owner,(x,y),axis,born,expiry in hazards:
             col=colors[owner]
-            if kind=='wave':
+            if kind=='projectile':
+                # A hard-edged core shows the real collision radius; a dim halo separates it from trails.
+                rr=7; halo=tuple(round(v*.35) for v in col)
+                g.ellipse((x-10,y-10,x+10,y+10),fill=halo)
+                g.ellipse((x-rr,y-rr,x+rr,y+rr),fill=col,outline=(235,245,255),width=1)
+                if roles[owner]=='Rebound':g.ellipse((x-2,y-2,x+2,y+2),fill=(20,35,49))
+            elif kind=='fuse_charge':
+                # Last fifth of the countdown previews the actual blast footprint.
+                progress=charge_progress[owner]
+                if progress>.8:
+                    fade=(progress-.8)*5;rr=FUSE_RADIUS
+                    g.ellipse((x-rr,y-rr,x+rr,y+rr),outline=tuple(round(v*(.16+.28*fade)) for v in col),width=2)
+            elif kind=='wave':
                 rr=(step-born)*330/HZ;fade=max(.1,1-(step-born)/(expiry-born));color=tuple(int(21+(v-21)*fade*.8) for v in col)
                 if rr>0:g.ellipse((x-rr,y-rr,x+rr,y+rr),outline=color,width=4)
             elif kind=='ember':
@@ -72,6 +85,14 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
                 frac=(j+1)/len(history[i]);rr=R*(.18+.62*frac);col=tuple(int(21+(z-21)*frac*.32) for z in colors[i]);g.ellipse((x-rr,y-rr,x+rr,y+rr),fill=col)
         if latch:g.line((*p[0],*p[1]),fill=colors[latch[0]],width=11)
         for st,kind,side,px,py,amount in recent:
+            if kind=='fuse':
+                age=(step-st)/HZ
+                if age<.45:
+                    fade=1-age/.45;rr=FUSE_RADIUS
+                    g.ellipse((px-rr,py-rr,px+rr,py+rr),outline=tuple(round(v*fade) for v in colors[side]),width=max(1,round(9*fade)))
+                    r2=rr*min(1,.55+age*4)
+                    g.ellipse((px-r2,py-r2,px+r2,py+r2),outline=tuple(round(v*fade*.55) for v in colors[side]),width=3)
+                continue
             if kind=='explosion':
                 age=(step-st)/HZ
                 if age<.35:
@@ -98,6 +119,16 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
                     if speed>330:
                         for k in (-.4,0,.4):
                             z=a+math.pi+k;g.line((x+math.cos(z)*R,y+math.sin(z)*R,x+math.cos(z)*(R+18),y+math.sin(z)*(R+18)),fill=col,width=4)
+            elif role=='Fuse':
+                progress=charge_progress.get(i,0)
+                g.ellipse((x-R-9,y-R-9,x+R+9,y+R+9),outline=tuple(round(v*.27) for v in col),width=5)
+                if progress>0:g.arc((x-R-9,y-R-9,x+R+9,y+R+9),-90,-90+360*progress,fill=col,width=5)
+            elif role=='Rebound':
+                for a in (ang,ang+math.pi):
+                    g.line((x+math.cos(a)*(R-2),y+math.sin(a)*(R-2),x+math.cos(a)*(R+10),y+math.sin(a)*(R+10)),fill=col,width=6)
+            elif role=='Scatter':
+                for a in (ang-.42,ang,ang+.42):
+                    g.line((x+math.cos(a)*(R-2),y+math.sin(a)*(R-2),x+math.cos(a)*(R+10),y+math.sin(a)*(R+10)),fill=col,width=4)
             elif role=='Venom':
                 for j in range(8):
                     a=j*math.pi/4+t*1.9;g.polygon([(x+math.cos(a+k)*rad,y+math.sin(a+k)*rad) for k,rad in ((-.24,R-3),(0,R+9),(.24,R-3))],fill=col)
