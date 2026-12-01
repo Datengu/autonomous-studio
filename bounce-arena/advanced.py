@@ -50,14 +50,14 @@ def advance(a,dt):
         f,g=a.fighters[i],a.fighters[1-i]
         if f.role=='Flail':
             if flail(a,i,s,dt) and f.hp>0 and a.step>=s.next_hit:
-                damage=FLAIL_DAMAGE*(.65 if a.latch and a.latch[0]!=i else 1.)
+                damage=a.balance.flail_damage*(.65 if a.latch and a.latch[0]!=i else 1.)
                 attacks.append((i,damage,'flail_hit'));s.next_hit=a.step+66
         elif f.role=='Echo':
             s.path.append(tuple(f.p))
             if len(s.path)==ECHO_DELAY+1:
                 s.ghost=s.path[0]
                 if f.hp>0 and a.step>=s.next_hit and math.dist(s.ghost,g.p)<=a.radius+ECHO_R:
-                    attacks.append((i,ECHO_DAMAGE,'echo_hit'));s.next_hit=a.step+66
+                    attacks.append((i,a.balance.echo_damage,'echo_hit'));s.next_hit=a.step+66
         elif f.role=='Weaver':
             s.path.append(tuple(f.p))
             if f.hp>0 and len(s.path)>SILK_DELAY and a.step%SILK_PERIOD==0:
@@ -68,7 +68,7 @@ def advance(a,dt):
             for p,q,born,expiry in s.threads:
                 if a.step>=expiry:continue
                 if f.hp>0 and a.step>born and segment_distance(g.p,p,q)<=a.radius+SILK_WIDTH and a.step>=s.next_hit:
-                    attacks.append((i,SILK_DAMAGE,'silk_hit'));g.silk_until=max(g.silk_until,a.step+SILK_SLOW);s.next_hit=a.step+54
+                    attacks.append((i,a.balance.silk_damage,'silk_hit'));g.silk_until=max(g.silk_until,a.step+SILK_SLOW);s.next_hit=a.step+54
                     a.emit('silk_break',i,g.p)
                 else:kept.append((p,q,born,expiry))
             s.threads=kept
