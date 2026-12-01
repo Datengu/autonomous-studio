@@ -32,5 +32,5 @@ def draw_progress(d,context,roles,winner,x,width,font):
         edge=GOLD if state=='champion' else c if state in ('active','advanced') else (68,76,89)
         label={'active':'IN FIGHT','advanced':'ADVANCED','waiting':'NEXT','out':'OUT','champion':'CHAMPION'}[state]
         d.rounded_rectangle((a,105,b,150),5,fill=(12,16,24),outline=edge,width=2 if state in ('active','champion') else 1)
-        d.text(((a+b)/2,119),name.upper(),font=fit_font(font,name.upper(),cell-12,start=17),anchor='mm',fill=edge)
-        d.text(((a+b)/2,138),label,font=fit_font(font,label,cell-12,start=11),anchor='mm',fill=(180,190,203) if state!='champion' else GOLD)
+        d.text(((a+b)/2,119),name.upper(),font=fit_font(font,name.upper(),cell-12,start=17,min_size=8),anchor='mm',fill=edge)
+        d.text(((a+b)/2,138),label,font=fit_font(font,label,cell-12,start=11,min_size=8),anchor='mm',fill=(180,190,203) if state!='champion' else GOLD)
