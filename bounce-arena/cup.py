@@ -6,7 +6,7 @@ import argparse, json, subprocess, pathlib
 from contact import MOTIONS,CORRECTED
 from source_version import fingerprint
 from arena import ROSTER, simulate
-from balance import BALANCES, V6
+from balance import BALANCES, V8
 from thorns import PRODUCTION
 from select_arena import candidate
 from render_minimal import render, FPS, INTRO, OUTRO
@@ -15,7 +15,7 @@ from platform_preview import preview
 
 LABELS=('CUP  /  SEMI-FINAL 1 OF 2','CUP  /  SEMI-FINAL 2 OF 2','CUP  /  FINAL')
 
-def plan(fighters,start,*,count=40,balance=V6,motion=CORRECTED):
+def plan(fighters,start,*,count=40,balance=V8,motion=CORRECTED):
     if len(fighters)!=4 or len(set(fighters))!=4 or any(f not in ROSTER for f in fighters):
         raise ValueError('choose four distinct roster fighters')
     if not isinstance(start,int) or start<0 or not 1<=count<=1000:
@@ -45,7 +45,7 @@ def concat(paths,out,expected_frames,quality):
     actual=int(probe['streams'][0]['nb_frames']);assert actual==expected_frames,(actual,expected_frames)
     return dict(technical,frames=actual)
 
-def build(out,fighters,start,*,count=40,balance=V6,motion=CORRECTED,quality='production',mock=False):
+def build(out,fighters,start,*,count=40,balance=V8,motion=CORRECTED,quality='production',mock=False):
     out=pathlib.Path(out)
     if out.exists() and any(out.iterdir()):raise FileExistsError('choose an empty output directory')
     manifest=plan(fighters,start,count=count,balance=balance,motion=motion)
@@ -65,6 +65,6 @@ def build(out,fighters,start,*,count=40,balance=V6,motion=CORRECTED,quality='pro
     print('PASS cup',manifest['champion'],manifest['technical'],flush=True);return manifest
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('fighters',choices=ROSTER,nargs=4);p.add_argument('out',type=pathlib.Path);p.add_argument('--start',type=int,default=9700);p.add_argument('--count',type=int,default=40);p.add_argument('--balance',choices=BALANCES,default='v6');p.add_argument('--motion',choices=MOTIONS,default=CORRECTED);p.add_argument('--quality',choices=('draft','production'),default='production');p.add_argument('--mock',action='store_true');p.add_argument('--plan-only',action='store_true');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('fighters',choices=ROSTER,nargs=4);p.add_argument('out',type=pathlib.Path);p.add_argument('--start',type=int,default=9700);p.add_argument('--count',type=int,default=40);p.add_argument('--balance',choices=BALANCES,default='v8');p.add_argument('--motion',choices=MOTIONS,default=CORRECTED);p.add_argument('--quality',choices=('draft','production'),default='production');p.add_argument('--mock',action='store_true');p.add_argument('--plan-only',action='store_true');a=p.parse_args()
     if a.plan_only:print(json.dumps(plan(a.fighters,a.start,count=a.count,balance=BALANCES[a.balance],motion=a.motion),indent=2))
     else:build(a.out,a.fighters,a.start,count=a.count,balance=BALANCES[a.balance],motion=a.motion,quality=a.quality,mock=a.mock)
