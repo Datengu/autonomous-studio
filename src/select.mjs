@@ -10,4 +10,6 @@ export function candidate(seed){
  return {seed,winner:battle.winner,remaining,deficit,score:2*deficit+1-remaining,events:battle.events.length};
 }
 const ranked=Array.from({length:1000},(_,i)=>candidate(i)).filter(x=>x.winner!=='draw').sort((a,b)=>b.score-a.score||a.seed-b.seed);
-console.log(JSON.stringify(ranked.slice(0,5),null,2));
+const count=Number(process.argv[2]??5);
+if(!Number.isInteger(count)||count<1||count>20)throw Error('Invalid count');
+console.log(JSON.stringify(ranked.slice(0,count),null,2));
