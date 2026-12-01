@@ -1,6 +1,8 @@
 """Animated, vertical battle replay renderer."""
-import json, math, subprocess, sys
+import json, math, subprocess, sys, tempfile, pathlib
 from PIL import Image, ImageDraw, ImageFont
+from audio import write_soundtrack
+from timing import FPS, INTRO_FRAMES, ATTACK_FRAMES, IMPACT_FRAME, OUTRO_FRAMES
 r=json.load(open(sys.argv[1])); out=sys.argv[2]
 w,h=720,1280
 font=lambda n:ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',n)
@@ -24,7 +26,10 @@ def creature(d,x,y,u,color):
     for q in (-1,1):d.ellipse((x+q*17-5,y-27,x+q*17+5,y-17),fill='#172337')
     if not u['hp']:
         d.line((x-35,y-35,x+35,y+35),fill='#172337',width=8);d.line((x+35,y-35,x-35,y+35),fill='#172337',width=8)
-p=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s',f'{w}x{h}','-r','24','-i','-','-c:v','libx264','-preset','fast','-pix_fmt','yuv420p','-movflags','+faststart',out],stdin=subprocess.PIPE)
+audio_dir=tempfile.TemporaryDirectory()
+audio_path=pathlib.Path(audio_dir.name)/'effects.wav'
+write_soundtrack(r,audio_path)
+p=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s',f'{w}x{h}','-r',str(FPS),'-i','-','-i',str(audio_path),'-c:v','libx264','-preset','fast','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart',out],stdin=subprocess.PIPE)
 def frame(e=None,t=0,phase='battle'):
     im=Image.new('RGB',(w,h),'#101725');d=ImageDraw.Draw(im)
     d.rounded_rectangle((20,225,700,1010),24,fill='#1b2a40',outline='#40536b',width=2)
@@ -58,15 +63,16 @@ def frame(e=None,t=0,phase='battle'):
     return im.tobytes()
 try:
     intro=frame(phase='intro')
-    for _ in range(30):p.stdin.write(intro)
+    for _ in range(INTRO_FRAMES):p.stdin.write(intro)
     for e in r['events']:
-        for i in range(8):
-            if i==4:units[e['to']]['hp']-=e['damage']
-            p.stdin.write(frame(e,i/7))
+        for i in range(ATTACK_FRAMES):
+            if i==IMPACT_FRAME:units[e['to']]['hp']-=e['damage']
+            p.stdin.write(frame(e,i/(ATTACK_FRAMES-1)))
     end=frame(phase='end')
-    for _ in range(42):p.stdin.write(end)
+    for _ in range(OUTRO_FRAMES):p.stdin.write(end)
 finally:
     p.stdin.close()
-    if p.wait()!=0:raise RuntimeError('FFmpeg failed')
+    status=p.wait();audio_dir.cleanup()
+    if status!=0:raise RuntimeError('FFmpeg failed')
 assert all(units[u['id']]['hp']==u['hp'] for u in r['units'])
 print('PASS: rendered replay; final HP matches engine')
