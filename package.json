@@ -1,0 +1,11 @@
+{
+  "name": "evolution-arena",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=20"},
+  "scripts": {
+    "test": "node src/test.mjs && node src/regression.mjs && node src/tournament-test.mjs && node src/selection-test.mjs && node src/challenge-test.mjs",
+    "benchmark": "node src/strategy-benchmark.mjs"
+  }
+}
