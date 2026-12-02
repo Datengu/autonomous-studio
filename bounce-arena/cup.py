@@ -57,7 +57,7 @@ def build(out,fighters,start,*,count=40,balance=V12,motion=CORRECTED,quality='pr
         roles=tuple(m['roles']);r=simulate(m['seed'],roles,True,size=500,radius=42.5,thorn_rules=PRODUCTION,balance=balance,capture_activity=True,motion=motion)
         assert r['winner']==m['winner_side'] and r['activity']==m['activity'] and abs(r['hp'][r['winner']]-m['remaining_hp'])<1e-8
         path=out/f'round-{i+1}.mp4';ctx=cup_context(fighters,[x['winner'] for x in manifest['rounds'][:i]])
-        render(m['seed'],roles,str(path),500,42.5,thorn_rules=PRODUCTION,balance=balance,motion=motion,quality=quality,chapter=m['label'],final_chapter=i==2,presentation='vivid',left=28,win_chances=manifest['win_chances'],cup=ctx,outro_label='ADVANCES TO FINAL' if i<2 else None)
+        render(m['seed'],roles,str(path),500,42.5,thorn_rules=PRODUCTION,balance=balance,motion=motion,quality=quality,chapter=m['label'],final_chapter=i==2,presentation='vivid',left=None,win_chances=manifest['win_chances'],cup=ctx,outro_label='ADVANCES TO FINAL' if i<2 else None)
         intro,outro=timing('vivid');frames=len(r['frames'])+intro+(180 if i==2 else outro);nframes+=frames;paths.append(path)
         m['video']=path.name;m['technical']=verify_video(path,frames/FPS,quality);m['frames']=frames
         write_json(out/'manifest.json',manifest)
