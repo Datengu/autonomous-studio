@@ -1,0 +1,60 @@
+name: Territory Duel independent render
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'territory-arena/**'
+      - '.github/workflows/territory-arena.yml'
+permissions:
+  contents: read
+concurrency:
+  group: territory-arena-${{ github.head_ref }}
+  cancel-in-progress: true
+jobs:
+  render:
+    if: github.head_ref == 'territory-arena-v1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Dependencies
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! test -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf; then
+            sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+          fi
+          python -m pip install numpy==2.2.6 opencv-python-headless==4.12.0.88 Pillow==12.0.0
+      - name: Test deterministic matches
+        working-directory: territory-arena
+        run: python territory_arena.py --test --seed 44
+      - name: Render first independent candidate
+        working-directory: territory-arena
+        run: |
+          python territory_arena.py --seed 45 --out renders/territory-45.mp4
+          ffmpeg -v error -i renders/territory-45.mp4 -f null -
+          python - <<'PY'
+          import json,hashlib,pathlib,subprocess
+          p=pathlib.Path('renders/territory-45.mp4')
+          m=json.loads(p.with_suffix('.json').read_text())
+          d=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json',str(p)]))
+          v=next(s for s in d['streams'] if s['codec_type']=='video')
+          a=next(s for s in d['streams'] if s['codec_type']=='audio')
+          assert (v['width'],v['height'],v['r_frame_rate'],v['codec_name'])==(1080,1920,'30/1','h264')
+          assert a['codec_name']=='aac' and a['channels']==2
+          assert abs(float(d['format']['duration'])-63)<.06
+          assert m['sha256']==hashlib.file_digest(p.open('rb'),'sha256').hexdigest()
+          assert m['audio_version']=='territory-audio-v1'
+          assert m['red_pixel_counts'][0]*2==m['area_pixels']
+          assert abs(m['red_percent']+m['blue_percent']-100)<1e-8
+          m.update(simulation='territory-duel',source_commit=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip())
+          p.with_suffix('.json').write_text(json.dumps(m,indent=2)+'\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: territory-duel-seed45
+          path: territory-arena/renders/
+          retention-days: 3
+          if-no-files-found: error
