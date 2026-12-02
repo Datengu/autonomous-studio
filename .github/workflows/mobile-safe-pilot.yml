@@ -23,7 +23,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        slot: [duel-07, duel-08, duel-09]
+        slot: [duel-10, duel-11, duel-12, duel-13, duel-14, duel-15]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -48,9 +48,12 @@ jobs:
           from dec02_slate import SLATE, main
           from render_minimal import safe_geometry
           SLATE.update({
-            'duel-07': dict(time='04:00', roles=('Ember','Miner'), start=38800, title='Ember vs Miner'),
-            'duel-08': dict(time='05:00', roles=('Pulse','Weaver'), start=38900, title='Pulse vs Weaver'),
-            'duel-09': dict(time='08:00', roles=('Echo','Lance'), start=39000, title='Echo vs Lance'),
+            'duel-10': dict(time='11:00', roles=('Magnet','Miner'), start=39100, title='Magnet vs Miner'),
+            'duel-11': dict(time='14:00', roles=('Splitter','Lance'), start=39200, title='Splitter vs Lance'),
+            'duel-12': dict(time='02:00', roles=('Boomerang','Venom'), start=39300, title='Boomerang vs Venom'),
+            'duel-13': dict(time='05:00', roles=('Constellation','Echo'), start=39400, title='Constellation vs Echo'),
+            'duel-14': dict(time='08:00', roles=('Rebound','Weaver'), start=39500, title='Rebound vs Weaver'),
+            'duel-15': dict(time='11:00', roles=('Scatter','Sentinel'), start=39600, title='Scatter vs Sentinel'),
           })
           key=os.environ['SLOT']
           display,x,cx=safe_geometry()
