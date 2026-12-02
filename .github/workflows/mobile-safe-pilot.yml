@@ -1,4 +1,4 @@
-name: Mobile-safe publishing pilot
+name: Mobile-safe next release batch
 on:
   pull_request:
     branches: [main]
@@ -21,9 +21,9 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 3
       matrix:
-        slot: [duel-06, cup-04]
+        slot: [duel-07, duel-08, duel-09]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -48,8 +48,9 @@ jobs:
           from dec02_slate import SLATE, main
           from render_minimal import safe_geometry
           SLATE.update({
-            'duel-06': dict(time='05:00', roles=('Sentinel','Ricochet'), start=38700, title='Sentinel vs Ricochet'),
-            'cup-04': dict(time='06:30', roles=('Rebound','Scatter','Splitter','Boomerang'), start=37900, seeds=[37900,38000,38101], title='Tournament 04'),
+            'duel-07': dict(time='04:00', roles=('Ember','Miner'), start=38800, title='Ember vs Miner'),
+            'duel-08': dict(time='05:00', roles=('Pulse','Weaver'), start=38900, title='Pulse vs Weaver'),
+            'duel-09': dict(time='08:00', roles=('Echo','Lance'), start=39000, title='Echo vs Lance'),
           })
           key=os.environ['SLOT']
           display,x,cx=safe_geometry()
