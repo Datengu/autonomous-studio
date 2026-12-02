@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import cv2
 from PIL import Image, ImageDraw, ImageFont
-from audio_v2 import audio, VERSION as AUDIO_VERSION
+from audio_v1 import audio, VERSION as AUDIO_VERSION
 
 GRID=540; R=GRID/2-1; BALL=12.; BRUSH=29.; SPEED=235.; DT=1/240
 CX=GRID/2-.5
@@ -159,7 +159,7 @@ def main():
         finally:proc.stdin.close(); code=proc.wait()
         if code:raise RuntimeError(f'encoder exited {code}')
         audio(g.events,wav,args.seconds+3)
-        subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-i',str(video),'-i',str(wav),'-c:v','copy','-c:a','aac','-b:a','256k','-movflags','+faststart','-shortest',str(args.out)],check=True)
+        subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-i',str(video),'-i',str(wav),'-c:v','copy','-c:a','aac','-b:a','192k','-movflags','+faststart','-shortest',str(args.out)],check=True)
     manifest=dict(audio_version=AUDIO_VERSION,seed=args.seed,duration=args.seconds+3,red_percent=red*100/AREA,blue_percent=100-red*100/AREA,captures=g.contacts,wall_contacts=g.wall,ball_contacts=g.ball_contacts,red_pixel_counts=history,area_pixels=AREA,sha256=hashlib.file_digest(args.out.open('rb'),'sha256').hexdigest())
     args.out.with_suffix('.json').write_text(json.dumps(manifest,indent=2)); print(json.dumps(manifest),flush=True)
 if __name__=='__main__': main()
