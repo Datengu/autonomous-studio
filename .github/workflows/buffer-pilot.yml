@@ -1,25 +1,22 @@
-name: Buffer pilot — two new videos
+name: Mobile-safe layout validation
 on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened]
     paths:
       - '.github/workflows/buffer-pilot.yml'
+      - 'bounce-arena/render_minimal.py'
+      - 'bounce-arena/test_mobile_layout.py'
 permissions:
   contents: read
 concurrency:
   group: buffer-pilot-dec02
   cancel-in-progress: true
 jobs:
-  render:
+  validate-layout:
     if: github.head_ref == 'buffer-pilot-dec02'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        slot: [duel-06, cup-04]
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -31,26 +28,14 @@ jobs:
             sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
           fi
           python -m pip install numpy==2.3.5 Pillow==12.3.0
-      - name: Regression tests
+      - name: Validate crop and rendering regressions without encoding video
         working-directory: bounce-arena
-        run: python -m unittest -v test_export_quality test_cup_presentation test_victory_finish test_win_chances
-      - name: Render and validate slot
-        working-directory: bounce-arena
-        run: |
-          python - <<'PY'
-          from dec02_slate import SLATE, main
-          SLATE.update({
-            'duel-06': dict(time='05:00', roles=('Sentinel','Ricochet'), start=38700, title='Sentinel vs Ricochet'),
-            'cup-04': dict(time='06:30', roles=('Rebound','Scatter','Splitter','Boomerang'), start=37900, seeds=[37900,38000,38101], title='Tournament 04'),
-          })
-          main('${{ matrix.slot }}', 'slate-${{ matrix.slot }}')
-          PY
+        env:
+          LAYOUT_PREVIEWS: mobile-layout-previews
+        run: python -m unittest -v test_mobile_layout test_export_quality test_cup_presentation test_victory_finish test_win_chances
       - uses: actions/upload-artifact@v4
         with:
-          name: buffer-pilot-${{ matrix.slot }}
-          path: |
-            bounce-arena/slate-${{ matrix.slot }}/duel.mp4
-            bounce-arena/slate-${{ matrix.slot }}/cup.mp4
-            bounce-arena/slate-${{ matrix.slot }}/release.json
+          name: mobile-layout-preview
+          path: bounce-arena/mobile-layout-previews/*.png
           retention-days: 3
           if-no-files-found: error
