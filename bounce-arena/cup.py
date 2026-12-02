@@ -57,7 +57,7 @@ def build(out,fighters,start,*,count=40,balance=V12,motion=CORRECTED,quality='pr
         roles=tuple(m['roles']);r=simulate(m['seed'],roles,True,size=500,radius=42.5,thorn_rules=PRODUCTION,balance=balance,capture_activity=True,motion=motion)
         assert r['winner']==m['winner_side'] and r['activity']==m['activity'] and abs(r['hp'][r['winner']]-m['remaining_hp'])<1e-8
         path=out/f'round-{i+1}.mp4';ctx=cup_context(fighters,[x['winner'] for x in manifest['rounds'][:i]])
-        render(m['seed'],roles,str(path),500,42.5,thorn_rules=PRODUCTION,balance=balance,motion=motion,quality=quality,chapter=m['label'],final_chapter=i==2,presentation='vivid',left=28,win_chances=manifest['win_chances'],cup=ctx,outro_label='ADVANCES TO FINAL' if i<2 else None)
+        render(m['seed'],roles,str(path),500,42.5,thorn_rules=PRODUCTION,balance=balance,motion=motion,quality=quality,chapter=m['label'],final_chapter=i==2,presentation='vivid',left=None,win_chances=manifest['win_chances'],cup=ctx,outro_label='ADVANCES TO FINAL' if i<2 else None)
         intro,outro=timing('vivid');frames=len(r['frames'])+intro+(180 if i==2 else outro);nframes+=frames;paths.append(path)
         m['video']=path.name;m['technical']=verify_video(path,frames/FPS,quality);m['frames']=frames
         write_json(out/'manifest.json',manifest)
@@ -68,6 +68,6 @@ def build(out,fighters,start,*,count=40,balance=V12,motion=CORRECTED,quality='pr
     print('PASS cup',manifest['champion'],manifest['technical'],flush=True);return manifest
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('fighters',choices=ROSTER,nargs=4);p.add_argument('out',type=pathlib.Path);p.add_argument('--start',type=int,default=9700);p.add_argument('--count',type=int,default=40);p.add_argument('--balance',choices=BALANCES,default='v12');p.add_argument('--motion',choices=MOTIONS,default=CORRECTED);p.add_argument('--quality',choices=('draft','production'),default='production');p.add_argument('--mock',action='store_true');p.add_argument('--plan-only',action='store_true');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('fighters',choices=ROSTER,nargs=4);p.add_argument('out',type=pathlib.Path);p.add_argument('--start',type=int,default=9700);p.add_argument('--count',type=int,default=40);p.add_argument('--balance',choices=BALANCES,default='v12');p.add_argument('--motion',choices=MOTIONS,default=CORRECTED);p.add_argument('--quality',choices=('draft','production','master','upload'),default='production');p.add_argument('--mock',action='store_true');p.add_argument('--plan-only',action='store_true');a=p.parse_args()
     if a.plan_only:print(json.dumps(plan(a.fighters,a.start,count=a.count,balance=BALANCES[a.balance],motion=a.motion,long_form=True),indent=2))
     else:build(a.out,a.fighters,a.start,count=a.count,balance=BALANCES[a.balance],motion=a.motion,quality=a.quality,mock=a.mock)

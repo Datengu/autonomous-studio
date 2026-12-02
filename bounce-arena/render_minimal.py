@@ -4,6 +4,7 @@ from collections import deque
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scaled_draw import ScaledDraw
+from export_quality import PROFILES,layout,compose_frame,encoding_args
 from video_presentation import PRESENTATIONS,timing,palette,fit_font,bright,body_color,flame,hit_sparks
 from balance import BALANCES,V12
 from contact import MOTIONS,CORRECTED
@@ -17,7 +18,19 @@ from win_chances import chances,draw_chances,upset_label
 from victory_finish import terminal_velocity,ending,draw_burst
 from cup_presentation import progression,draw_progress,GOLD
 from expansion import EMBER_RADIUS, MINE_RADIUS, MINE_ARM, RICO_MAX
-W,H=720,1280; X,Y=28,310; FPS=60; INTRO=90; OUTRO=150
+W,H=720,1280; Y=310; FPS=60; INTRO=90; OUTRO=150
+SAFE_DISPLAY=540
+# Protect the full border against centre-cropped 9:20 portrait playback.
+# Include an extra 8 logical pixels beyond the theoretical crop boundary.
+SAFE_INSET=math.ceil((W-H*9/20)/2)+8
+
+def safe_geometry(display=SAFE_DISPLAY,left=None):
+    display=int(display)
+    x=(W-display)//2 if left is None else int(left)
+    if not (400<=display<=660 and x-3>=SAFE_INSET and x+display+3<=W-SAFE_INSET):
+        raise ValueError(f'unsafe portrait geometry: display={display}, left={x}; require both border edges inside {SAFE_INSET}px inset')
+    return display,x,x+display//2
+
 FONT='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 f18,f24,f30,f42,f56=[ImageFont.truetype(FONT,n) for n in (18,24,30,42,56)]
 SOUNDS={'bounce':(270,120,.08,.22,.08),'impact':(150,48,.18,.5,.25),'latch':(520,110,.25,.4,.1),'poison':(770,170,.3,.42,.5),'release':(240,500,.12,.25,0),'blade':(980,360,.18,.5,.5),'cut':(1100,800,.09,.3,.6),'wave':(150,290,.22,.23,.08),'shock':(310,65,.25,.6,.18),'clash':(180,70,.19,.48,.4),'shatter':(840,250,.15,.34,.72),'burn':(620,210,.20,.34,.6),'mine':(500,640,.09,.18,.03),'blast':(100,35,.28,.62,.68),'ram':(160,45,.22,.62,.3),'charge':(370,700,.09,.12,.05),'discharge':(720,160,.16,.24,.23),'shot':(830,500,.07,.13,.18),'shot_hit':(510,230,.12,.33,.35),'fuse':(115,38,.38,.58,.65),'flail_hit':(210,70,.20,.45,.42),'echo_hit':(670,310,.23,.38,.08),'weave':(1000,1350,.07,.12,.05),'silk_break':(1250,360,.12,.28,.27),'throw':(580,970,.13,.20,.06),'return':(880,480,.13,.17,.05),'catch':(480,760,.08,.13,.03),'boom_hit':(1000,250,.16,.42,.30),'split':(320,790,.14,.24,.08),'mini_hit':(420,190,.14,.36,.14)}
@@ -41,20 +54,20 @@ def audio(r,path,nframes,size=SIZE,*,intro_frames=INTRO,finish_cues=()):
             segment=a[pos:pos+n];extra=z[:n,None]*np.array([math.sqrt((1-pan)/2),math.sqrt((1+pan)/2)])
             segment+=np.clip(extra,-.92-segment,.92-segment)
     with wave.open(str(path),'wb') as w:w.setparams((2,2,sr,0,'NONE','not compressed'));w.writeframes((a*32767).astype('<i2').tobytes())
-def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnation=True,display=600,left=28,quality="production",balance=V12,motion=CORRECTED,chapter=None,final_chapter=False,presentation="classic",outro_label=None,win_chances=False,animated_finish=True,cup=None):
+def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnation=True,display=SAFE_DISPLAY,left=None,quality="production",balance=V12,motion=CORRECTED,chapter=None,final_chapter=False,presentation="classic",outro_label=None,win_chances=False,animated_finish=True,cup=None):
     intro_frames,outro_frames=timing(presentation);vivid=presentation=="vivid"
     if cup is not None:
         progression(cup,roles)
         if not vivid or final_chapter!=(len(cup[1])==2):raise ValueError('invalid cup presentation')
         if final_chapter:outro_frames=180
     SIZE,R=size,radius
-    DISPLAY=int(display);X=(W-DISPLAY)//2 if left is None else int(left);CX=X+DISPLAY//2
-    if not (400<=DISPLAY<=660 and 0<=X<=W-DISPLAY):raise ValueError('invalid display geometry')
-    if quality not in ("draft","production"):raise ValueError("invalid quality")
-    scale=1.5 if quality=="production" else 1.
-    width,height=round(W*scale),round(H*scale)
-    board_px=round(DISPLAY*scale)
-    raster_px=board_px*2 if quality=="production" else int(SIZE)
+    DISPLAY,X,CX=safe_geometry(display,left)
+    status_y=Y+DISPLAY+64
+    detail_y=status_y+68
+    if quality not in PROFILES:raise ValueError("invalid quality")
+    profile,(width,height),canvas_size,board_px,raster_px=layout(quality,W,H,DISPLAY,SIZE)
+    scale=profile.ui_scale
+    master=quality=="master"
     board_scale=raster_px/SIZE
     hpfont=ImageFont.truetype(FONT,max(16,round(R*.96)))
     if vivid:
@@ -72,7 +85,7 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
     finish_cues=[(intro_frames+len(frames)+i,k,x) for i,k,x in ending_cues]
     if roles[0]==roles[1]:colors=[(255,100,130),(65,196,255)]
     if vivid:colors=palette(roles,colors)
-    base=Image.new('RGB',(width,height),(2,3,5) if vivid else (7,9,14));d=ScaledDraw(base,scale)
+    base=Image.new('RGB',canvas_size,(2,3,5) if vivid else (7,9,14));d=ScaledDraw(base,scale)
     if outro_label is not None and (not isinstance(outro_label,str) or not 1<=len(outro_label)<=40):raise ValueError('invalid outro label')
     if chapter is not None and (not isinstance(chapter,str) or not 1<=len(chapter)<=36):raise ValueError('invalid chapter label')
     if vivid:
@@ -84,7 +97,7 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
         d.text((CX,213),'VS',font=f24,anchor='mm',fill='white')
     else:
         d.text((CX,180),chapter or 'BOUNCE ARENA',font=f18,anchor='mm',fill=(130,140,160))
-        d.text((CX-20,235),roles[0].upper(),font=fit_font(FONT,roles[0].upper(),CX-24,start=42),anchor='rm',fill=colors[0]);d.text((CX,235),'×',font=f30,anchor='mm',fill='white');d.text((CX+20,235),roles[1].upper(),font=fit_font(FONT,roles[1].upper(),W-CX-24,start=42),anchor='lm',fill=colors[1])
+        d.text((CX-20,235),roles[0].upper(),font=fit_font(FONT,roles[0].upper(),DISPLAY//2-24,start=42),anchor='rm',fill=colors[0]);d.text((CX,235),'×',font=f30,anchor='mm',fill='white');d.text((CX+20,235),roles[1].upper(),font=fit_font(FONT,roles[1].upper(),DISPLAY//2-24,start=42),anchor='lm',fill=colors[1])
     if cup is not None:draw_progress(d,cup,roles,None,X,DISPLAY,FONT)
     if counts:draw_chances(d,counts,colors,X,CX,DISPLAY,FONT,fit_font)
     d.rounded_rectangle((X-3,Y-3,X+DISPLAY+3,Y+DISPLAY+3),4,fill=GOLD if cup is not None and final_chapter else (225,232,241) if vivid else (105,115,135))
@@ -264,7 +277,8 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
             elif role=='Ricochet':
                 g.arc((x-R+5,y-R+5,x+R-5,y+R-5),-35,35,fill=(255,246,180),width=5)
             g.text((x,y),str(math.ceil(hp[i])),font=hpfont_short if vivid and math.ceil(hp[i])<100 else hpfont,anchor='mm',fill='white',stroke_width=3 if vivid else 2,stroke_fill=(10,12,18))
-        im.paste(arena.resize((board_px,board_px),Image.Resampling.LANCZOS) if raster_px!=board_px else arena,(round(X*scale),round(Y*scale)));status='WHO WINS?' if phase=='intro' else ('DRAW' if r['winner'] is None else roles[r['winner']].upper()+' WINS') if phase=='outro' else 'LIFE DRAIN' if latch else 'OVERTIME' if t>=50 else '';color='white'
+        if not master:im.paste(arena.resize((board_px,board_px),Image.Resampling.LANCZOS) if raster_px!=board_px else arena,(round(X*scale),round(Y*scale)))
+        status='WHO WINS?' if phase=='intro' else ('DRAW' if r['winner'] is None else roles[r['winner']].upper()+' WINS') if phase=='outro' else 'LIFE DRAIN' if latch else 'OVERTIME' if t>=50 else '';color='white'
         if phase=='outro' and r['winner'] is not None:
             color=colors[r['winner']]
             if cup is not None:
@@ -275,20 +289,21 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
         if phase=='fight' and not latch:
             for st,kind,side,px,py,amount in reversed(recent):
                 if kind in cues:status=cues[kind]+((f'  −{amount:.1f}'.rstrip('0').rstrip('.') if vivid else f'  −{amount:g}') if amount else '');color=colors[side];break
-        d.text((CX,974),status,font=fit_font(FONT,status,min(DISPLAY+30,2*min(CX,W-CX)-16),start=56) if phase=='outro' else f30,anchor='mm',fill=color)
+        d.text((CX,status_y),status,font=fit_font(FONT,status,min(DISPLAY+30,2*min(CX,W-CX)-16),start=56) if phase=='outro' else f30,anchor='mm',fill=color)
         footer='CUP CHAMPION' if final_chapter and phase=='outro' and r['winner'] is not None else f'{t:04.1f}s'
         detail=None
         if phase=='outro' and r['winner'] is not None:
             remaining=math.ceil(r['hp'][r['winner']]);detail=f'{remaining} HP LEFT' if remaining<=20 else None
             if upset:detail=f'{counts[r["winner"]]}% UPSET'+(f' / {detail}' if detail else '')
-        if detail:d.text((CX,1042),detail,font=fit_font(FONT,detail,DISPLAY*.95,start=30),anchor='mm',fill=color)
+        if detail:d.text((CX,detail_y),detail,font=fit_font(FONT,detail,DISPLAY*.95,start=30),anchor='mm',fill=color)
         if phase=='outro' and outro_label:
-            d.text((CX,1090 if detail else 1042),outro_label,font=fit_font(FONT,outro_label,DISPLAY*.95,start=30),anchor='mm',fill=(225,232,241))
-        elif footer=='CUP CHAMPION' or (not vivid and not detail):d.text((CX,1090 if detail else 1042),footer,font=f30,anchor='mm',fill=color if footer=='CUP CHAMPION' else (177,187,205))
+            d.text((CX,detail_y+48 if detail else detail_y),outro_label,font=fit_font(FONT,outro_label,DISPLAY*.95,start=30),anchor='mm',fill=(225,232,241))
+        elif footer=='CUP CHAMPION' or (not vivid and not detail):d.text((CX,detail_y+48 if detail else detail_y),footer,font=f30,anchor='mm',fill=color if footer=='CUP CHAMPION' else (177,187,205))
+        if master:im=compose_frame(im,arena,(width,height),board_px,(round(X*profile.output_scale),round(Y*profile.output_scale)))
         return im.tobytes()
     with tempfile.TemporaryDirectory() as tmp:
         wav=pathlib.Path(tmp)/'sound.wav';audio(r,wav,len(frames)+intro_frames+outro_frames,size,intro_frames=intro_frames,finish_cues=finish_cues)
-        proc=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size',f'{width}x{height}','-framerate',str(FPS),'-i','-','-i',str(wav),'-c:v','libx264','-threads','4','-preset','fast' if quality=='production' else 'ultrafast','-crf','16' if quality=='production' else '20','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart',out],stdin=subprocess.PIPE)
+        proc=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size',f'{width}x{height}','-framerate',str(FPS),'-i','-','-i',str(wav),*encoding_args(profile,master or quality=='upload'),out],stdin=subprocess.PIPE)
         try:
             if intro_frames:
                 intro=frame(frames[0],'intro')
@@ -304,5 +319,5 @@ def render(seed,roles,out,size=SIZE,radius=R,*,thorn_rules=LEGACY,anti_stagnatio
     print({k:r[k] for k in ('seed','roles','winner','hp','seconds','finished')})
 if __name__=='__main__':
     import argparse
-    p=argparse.ArgumentParser();p.add_argument('seed',type=int);p.add_argument('first',choices=ROSTER);p.add_argument('second',choices=ROSTER);p.add_argument('out');p.add_argument('size',type=float,nargs='?',default=500);p.add_argument('radius',type=float,nargs='?',default=42.5);p.add_argument('--legacy',action='store_true');p.add_argument('--display',type=int,default=600);p.add_argument('--left',type=int);p.add_argument('--original-motion',action='store_true');p.add_argument('--quality',choices=('draft','production'),default='production');p.add_argument('--balance',choices=BALANCES,default='v12');p.add_argument('--motion',choices=MOTIONS,default=CORRECTED);p.add_argument('--presentation',choices=PRESENTATIONS,default='classic');p.add_argument('--win-chances',action='store_true');p.add_argument('--static-finish',action='store_true');a=p.parse_args()
-    render(a.seed,(a.first,a.second),a.out,a.size,a.radius,thorn_rules=LEGACY if a.legacy else PRODUCTION,anti_stagnation=not a.original_motion,display=a.display,left=(28 if a.display==600 else None) if a.left is None else a.left,quality=a.quality,balance=BALANCES[a.balance],motion=a.motion,presentation=a.presentation,win_chances=a.win_chances,animated_finish=not a.static_finish)
+    p=argparse.ArgumentParser();p.add_argument('seed',type=int);p.add_argument('first',choices=ROSTER);p.add_argument('second',choices=ROSTER);p.add_argument('out');p.add_argument('size',type=float,nargs='?',default=500);p.add_argument('radius',type=float,nargs='?',default=42.5);p.add_argument('--legacy',action='store_true');p.add_argument('--display',type=int,default=SAFE_DISPLAY);p.add_argument('--left',type=int);p.add_argument('--original-motion',action='store_true');p.add_argument('--quality',choices=tuple(PROFILES),default='production');p.add_argument('--chapter');p.add_argument('--balance',choices=BALANCES,default='v12');p.add_argument('--motion',choices=MOTIONS,default=CORRECTED);p.add_argument('--presentation',choices=PRESENTATIONS,default='classic');p.add_argument('--win-chances',action='store_true');p.add_argument('--static-finish',action='store_true');a=p.parse_args()
+    render(a.seed,(a.first,a.second),a.out,a.size,a.radius,thorn_rules=LEGACY if a.legacy else PRODUCTION,anti_stagnation=not a.original_motion,display=a.display,left=a.left,quality=a.quality,balance=BALANCES[a.balance],motion=a.motion,presentation=a.presentation,win_chances=a.win_chances,animated_finish=not a.static_finish,chapter=a.chapter)

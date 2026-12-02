@@ -1,0 +1,77 @@
+name: Mobile-safe next release batch
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - '.github/workflows/mobile-safe-pilot.yml'
+      - 'bounce-arena/render_minimal.py'
+      - 'bounce-arena/cup.py'
+      - 'bounce-arena/dec02_slate.py'
+      - 'bounce-arena/test_mobile_layout.py'
+permissions:
+  contents: read
+concurrency:
+  group: mobile-safe-pilot-dec02
+  cancel-in-progress: true
+jobs:
+  render:
+    if: github.head_ref == 'buffer-pilot-dec02'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        slot: [duel-10, duel-11, duel-12, duel-13, duel-14, duel-15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Dependencies
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! test -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf; then
+            sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+          fi
+          python -m pip install numpy==2.3.5 Pillow==12.3.0
+      - name: Validate mobile layout and rendering regressions
+        working-directory: bounce-arena
+        run: python -m unittest -v test_mobile_layout test_export_quality test_cup_presentation test_victory_finish test_win_chances
+      - name: Render and validate mobile-safe video
+        working-directory: bounce-arena
+        env:
+          SLOT: ${{ matrix.slot }}
+        run: |
+          python - <<'PY'
+          import os,json,hashlib,pathlib,subprocess
+          from dec02_slate import SLATE, main
+          from render_minimal import safe_geometry
+          SLATE.update({
+            'duel-10': dict(time='11:00', roles=('Magnet','Miner'), start=39100, title='Magnet vs Miner'),
+            'duel-11': dict(time='14:00', roles=('Splitter','Lance'), start=39200, title='Splitter vs Lance'),
+            'duel-12': dict(time='02:00', roles=('Boomerang','Venom'), start=39300, title='Boomerang vs Venom'),
+            'duel-13': dict(time='05:00', roles=('Constellation','Echo'), start=39400, title='Constellation vs Echo'),
+            'duel-14': dict(time='08:00', roles=('Rebound','Weaver'), start=39500, title='Rebound vs Weaver'),
+            'duel-15': dict(time='11:00', roles=('Scatter','Sentinel'), start=39600, title='Scatter vs Sentinel'),
+          })
+          key=os.environ['SLOT']
+          display,x,cx=safe_geometry()
+          assert (display,x,cx)==(540,90,360)
+          out=pathlib.Path('safe-'+key)
+          main(key,out)
+          manifest=out/'release.json'
+          data=json.loads(manifest.read_text())
+          video=out/data['video']
+          data.update(layout_version='mobile-safe-v1',layout=dict(display=display,left=x,center=cx,logical_width=720),source_commit=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),video_sha256=hashlib.file_digest(video.open('rb'),'sha256').hexdigest())
+          manifest.write_text(json.dumps(data,indent=2)+'\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-safe-${{ matrix.slot }}
+          path: |
+            bounce-arena/safe-${{ matrix.slot }}/duel.mp4
+            bounce-arena/safe-${{ matrix.slot }}/cup.mp4
+            bounce-arena/safe-${{ matrix.slot }}/release.json
+          retention-days: 3
+          if-no-files-found: error

@@ -1,0 +1,41 @@
+name: Mobile-safe layout validation
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - '.github/workflows/buffer-pilot.yml'
+      - 'bounce-arena/render_minimal.py'
+      - 'bounce-arena/test_mobile_layout.py'
+permissions:
+  contents: read
+concurrency:
+  group: buffer-pilot-dec02
+  cancel-in-progress: true
+jobs:
+  validate-layout:
+    if: github.head_ref == 'buffer-pilot-dec02'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Dependencies
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! test -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf; then
+            sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+          fi
+          python -m pip install numpy==2.3.5 Pillow==12.3.0
+      - name: Validate crop and rendering regressions without encoding video
+        working-directory: bounce-arena
+        env:
+          LAYOUT_PREVIEWS: mobile-layout-previews
+        run: python -m unittest -v test_mobile_layout test_export_quality test_cup_presentation test_victory_finish test_win_chances
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-layout-preview
+          path: bounce-arena/mobile-layout-previews/*.png
+          retention-days: 3
+          if-no-files-found: error
