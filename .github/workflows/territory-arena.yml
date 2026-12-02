@@ -46,7 +46,7 @@ jobs:
           assert a['codec_name']=='aac' and a['channels']==2
           assert abs(float(d['format']['duration'])-63)<.06
           assert m['sha256']==hashlib.file_digest(p.open('rb'),'sha256').hexdigest()
-          assert m['audio_version']=='territory-audio-v2'
+          assert m['audio_version']=='territory-audio-v1'
           assert m['red_pixel_counts'][0]*2==m['area_pixels']
           assert abs(m['red_percent']+m['blue_percent']-100)<1e-8
           m.update(simulation='territory-duel',source_commit=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip())
