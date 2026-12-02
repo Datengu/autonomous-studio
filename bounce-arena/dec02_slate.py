@@ -38,7 +38,7 @@ def main(key, dest):
         assert r['finished'] and r['winner'] is not None
         if selection is not None: assert r['winner']==selection['winner_side']
         video=out/'duel.mp4'
-        render(seed,item['roles'],str(video),500,42.5,thorn_rules=PRODUCTION,balance=V12,motion=CORRECTED,quality='upload',chapter='ARENA DUEL / '+key[-2:],presentation='vivid',left=28,win_chances=True)
+        render(seed,item['roles'],str(video),500,42.5,thorn_rules=PRODUCTION,balance=V12,motion=CORRECTED,quality='upload',chapter='ARENA DUEL / '+key[-2:],presentation='vivid',left=None,win_chances=True)
         intro,outro=timing('vivid')
         frames=len(r['frames'])+intro+outro
         technical=verify_video(video,frames/FPS,'upload')
