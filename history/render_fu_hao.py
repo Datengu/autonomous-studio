@@ -263,8 +263,8 @@ def captions_for(text, spoken, result, start, duration):
         for j in range(n): times[a+j]=(float(tokens[b+j].start_ts),float(tokens[b+j].end_ts))
     measured=len(times)>=.85*len(words) and len(words)==len(spoken_words)
     lines=[]; n=len(words)
-    for j in range(0,n,5):
-        end=min(n,j+5)
+    for j in range(0,n,8):
+        end=min(n,j+8)
         a=times.get(j,(duration*j/n,0))[0] if measured else duration*j/n
         b=times.get(end-1,(0,duration*end/n))[1] if measured else duration*end/n
         # hold to the start of the next phrase rather than flashing gaps
@@ -332,7 +332,7 @@ def main_v3():
         dest=TMP/f"v3shot{i:02}.mp4"
         zoom="1.015+0.0006*on" if i%3!=1 else "1.12-0.0005*on"
         z=f"max(1.01,min(1.16,{zoom}))"
-        vf=f"[0:v]scale=2160:3840,zoompan=z='{z}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1080x1920:fps=30[bg];[bg][1:v]overlay=0:0,format=yuv420p[v]"
+        vf="[0:v][1:v]overlay=0:0,format=yuv420p[v]"
         run("ffmpeg","-hide_banner","-loglevel","error","-y","-filter_complex_threads","2","-loop","1","-framerate","30","-i",pic,"-loop","1","-framerate","30","-i",ov,"-filter_complex",vf,"-map","[v]","-frames:v",frames,"-an","-c:v","libx264","-preset","ultrafast","-crf","18","-threads","3",dest)
         segments.append(dest)
     listing=TMP/"v3concat.txt"; listing.write_text("\n".join(f"file '{p.name}'" for p in segments)+"\n")
@@ -347,15 +347,110 @@ WrapStyle: 0
 ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding
-Style: Caption,DejaVu Sans,65,&H00FFFFFF,&H000000FF,&H00101010,&H80000000,-1,0,0,0,100,100,0,0,1,5,2,2,65,150,450,1
+Style: Caption,DejaVu Sans,53,&H00FFFFFF,&H000000FF,&H00101010,&H80000000,0,0,0,0,100,100,0,0,1,3,3,2,85,150,480,1
 [Events]
 Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
 """+ "\n".join(events)+"\n")
     voice=np.concatenate(audio_parts); wav=TMP/"v3mix.wav"; sf.write(wav,score(timeline,voice),24000)
-    video=OUT/"Fu_Hao_V3.mp4"
+    video=OUT/"Fu_Hao_V4.mp4"
     run("ffmpeg","-hide_banner","-loglevel","error","-y","-i",rough,"-i",wav,"-vf",f"ass={ass}","-c:v","libx264","-preset","veryfast","-crf","20","-threads","4","-c:a","aac","-b:a","160k","-ar","48000","-movflags","+faststart","-shortest",video)
-    (OUT/"credits.json").write_text(json.dumps({"sources":SOURCES,"photos":credits,"narration":"Kokoro "+VOICE,"music":"Original procedurally composed harmonic bed","visuals":"Photographs of real objects and clearly labelled replicas, plus an original geographic locator if available; no AI-generated imagery.","duration_seconds":timeline,"shots":len(V3),"model_timed_caption_shots":measured_count,"estimated_caption_shots":len(V3)-measured_count},indent=2,ensure_ascii=False))
+    (OUT/"credits.json").write_text(json.dumps({"sources":SOURCES,"photos":credits,"narration":"Kokoro "+VOICE,"music":"Ambient arrangement of real public-domain guqin recordings, not a Shang-era reconstruction","music_credits":MUSIC_CREDITS,"visuals":"Real photographs only, modern replicas and statue identified in narration; full image attribution and source details in this record, to accompany any publication.","duration_seconds":timeline,"shots":len(V3),"model_timed_caption_shots":measured_count,"estimated_caption_shots":len(V3)-measured_count},indent=2,ensure_ascii=False))
     (OUT/"script.txt").write_text("\n".join(s[1] for s in V3))
     run("ffmpeg","-hide_banner","-loglevel","error","-y","-ss","1","-i",video,"-frames:v","1","-vf","scale=540:960",OUT/"preview.jpg")
     run("ffprobe","-v","error","-show_entries","format=duration,size:stream=codec_name,width,height","-of","json",video)
+
+# V4: intentionally understated photographic edit.
+V3=[
+("statue","Three thousand years ago, a woman commanded armies in ancient China.",""),
+("tomb","In 1976, archaeologists uncovered her undisturbed tomb.",""),
+("axes","Among its contents were a hundred and thirty bronze weapons.",""),
+("statue","Her name was Fu Hao. This modern statue commemorates her.",""),
+("owl","She lived during the Shang dynasty, and was a wife of King Wu Ding.",""),
+("bone","We already knew her name from inscriptions carved into animal bones.",""),
+("bone2","But those records reveal something far more unusual than her royal marriage.",""),
+("axe","Fu Hao was a military commander in her own right.",""),
+("axes","These modern replicas show the enormous ceremonial axes associated with her burial.",""),
+("bone3","The oracle bones also record her role in religious ceremonies.",""),
+("gong","She had responsibilities that few people at the Shang court could match.",""),
+("tomb2","When she died, she was buried near the capital, at what is now Anyang.",""),
+("jade","Her tomb contained hundreds of jade objects.",""),
+("phoenix","Some of them were already ancient in her lifetime.",""),
+("you","And bronze vessels carried inscriptions that helped identify the tomb's owner.",""),
+("owl2","The discovery confirmed the remarkable woman described in the ancient records.",""),
+("statue","We don't know exactly what she looked like.",""),
+("owl","But three thousand years later, the evidence of her life is still here.",""),
+]
+MUSIC_CREDITS=[]
+def plate(src,i,key):
+    with Image.open(src) as raw:
+        im=ImageOps.exif_transpose(raw).convert("RGB")
+    # Black photographic matte, no blur, fake backgrounds or presentation panels.
+    bg=Image.new("RGB",(W,H),(9,9,9))
+    sharp=ImageOps.contain(im,(W,1540),Image.Resampling.LANCZOS)
+    xx=(W-sharp.width)//2; yy=180+(1540-sharp.height)//2
+    bg.paste(sharp,(xx,yy))
+    p=TMP/f"plain{i}.jpg"; bg.save(p,quality=96); return p
+def overlay(i,caption,credit,callout):
+    im=Image.new("RGBA",(W,H)); d=ImageDraw.Draw(im)
+    # Only the episode's chronological location; no headings, brands or source overlays.
+    # The marker describes the subject's period, not the date the photograph was taken.
+    x0,x1=85,905; y=150; x=x0+(x1-x0)*(1600-1200)/(1600-1046)
+    for yy in range(64,228):
+        d.line((0,yy,W,yy),fill=(8,8,8,int(115*max(0,1-abs(yy-145)/83))))
+    d.line((x0,y,x1,y),fill=(220,220,220,155),width=2)
+    for xx in (x0,x1):
+        d.line((xx,y-5,xx,y+5),fill=(230,230,230,210),width=2)
+    d.ellipse((x-6,y-6,x+6,y+6),fill=(255,255,255,255))
+    d.text((x,110),"c. 1200 BC",font=font(33,True),fill="white",anchor="mm",stroke_width=1,stroke_fill=(12,12,12))
+    d.text((x0,178),"1600 BC",font=font(22),fill=(220,220,220),anchor="lm")
+    d.text((x1,178),"1046 BC",font=font(22),fill=(220,220,220),anchor="rm")
+    d.text(((x0+x1)/2,184),"Shang dynasty",font=font(24),fill=(225,225,225),anchor="mm")
+    p=TMP/f"plainoverlay{i}.png"; im.save(p); return p
+def real_audio_sample(name):
+    data=get("https://commons.wikimedia.org/w/api.php",params={"action":"query","titles":"File:"+name,"prop":"imageinfo","iiprop":"url|extmetadata","format":"json"}).json()
+    page=next(iter(data["query"]["pages"].values()))
+    info=page["imageinfo"][0]; meta=info["extmetadata"]
+    def m(k): return plain(meta.get(k,{}).get("value",""))
+    lic=m("LicenseShortName")
+    if lic not in ("Public domain","PDM","CC0","CC0 1.0"):
+        raise ValueError("Music sample licence rejected: "+lic)
+    src=TMP/name; src.write_bytes(get(info["url"]).content)
+    wav=src.with_suffix(".wav")
+    run("ffmpeg","-hide_banner","-loglevel","error","-y","-i",src,"-ac","1","-ar","24000",wav)
+    audio,_=sf.read(wav,dtype="float32")
+    MUSIC_CREDITS.append({"file":page["title"],"author":m("Artist"),"license":lic,"source":info["descriptionurl"],"changes":"Excerpted, softly layered and faded into original ambient arrangement."})
+    return audio
+def score(duration,voice):
+    sr=24000; n=len(voice); t=np.arange(n)/sr
+    music=np.zeros(n,dtype=np.float32)
+    # Actual guqin recordings, released to the public domain by the performer.
+    # These are modern recordings, not a reconstruction of a Shang composition.
+    names=["Fanyin.ogg","Qiliang diao.ogg","Zheng diao.ogg"]
+    samples=[]
+    for name in names:
+        try:
+            a=real_audio_sample(name)
+            a=a/(np.max(np.abs(a))+1e-8)
+            samples.append(a)
+        except Exception as exc:
+            print("Skipping unavailable music sample",name,exc,flush=True)
+    if not samples: raise RuntimeError("No verified public-domain guqin audio could be retrieved")
+    # Sparse real instrument phrases, fading over one another, with quiet natural decay.
+    for j,begin in enumerate(np.arange(.3,duration,8.8)):
+        a=int(begin*sr); clip=samples[j%len(samples)]; b=min(n,a+len(clip))
+        if b<=a: continue
+        clip=clip[:b-a]; tt=np.arange(len(clip))/sr
+        env=np.minimum(1,tt/.8)*np.minimum(1,(len(clip)/sr-tt)/2.2)
+        music[a:b]+=clip*env*.068
+    # A very soft reverberant tail, without drums or stingers.
+    dry=music.copy()
+    for delay,gain in ((.19,.18),(.37,.10),(.67,.05)):
+        k=round(delay*sr); music[k:]+=dry[:-k]*gain
+    fade=np.minimum(1,t/.55)*np.minimum(1,np.maximum(0,(n/sr-t)/1.2))
+    rms=np.sqrt(np.mean(voice**2)+1e-9)
+    voice=voice*min(2.5,.14/rms)
+    combined=voice+music*fade
+    peak=np.max(np.abs(combined))
+    if peak>.94: combined*=.94/peak
+    return combined.astype(np.float32)
 if __name__=="__main__": main_v3()
