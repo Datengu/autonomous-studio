@@ -128,4 +128,234 @@ def main():
     (OUT/"credits.json").write_text(json.dumps({"sources":SOURCES,"photos":credits,"narration":"Kokoro "+VOICE,"visuals":"Real photographs only; modern replicas and contextual objects labelled.","duration_seconds":total},indent=2,ensure_ascii=False))
     (OUT/"script.txt").write_text("\n\n".join(s[1] for s in SHOTS))
     run("ffprobe","-v","error","-show_entries","format=duration,size:stream=codec_name,width,height","-of","json",video)
-if __name__=="__main__": main()
+
+# V3: discovery-led narrative, photographic cuts, data-based map, phrase captions.
+from PIL import ImageFilter, ImageEnhance
+from difflib import SequenceMatcher
+import unicodedata
+
+V3=[
+("axe","In 1976, archaeologists opened a tomb in China.","1976"),
+("axes","Inside were more than a hundred bronze weapons.","130 WEAPONS"),
+("tomb","But the person buried there was not a king.",""),
+("statue","She was a woman named Fu Hao.","FU HAO"),
+("map","Rewind three thousand years, to the Shang dynasty.","c. 1200 BC"),
+("statue","Fu Hao was a wife of King Wu Ding.",""),
+("owl","But life at the royal court was only part of her story.",""),
+("bone","The king's diviners recorded their questions on animal bones.",""),
+("bone2","Some asked about military campaigns involving Fu Hao.",""),
+("axe","Because she was not just a royal consort.",""),
+("axes","She was a military commander in her own right.","MILITARY COMMANDER"),
+("bone3","The inscriptions also show her performing royal rituals.",""),
+("gong","She held responsibilities few people in the kingdom could match.",""),
+("tomb","When she died, around twelve hundred BC, she was buried at the Shang capital.",""),
+("map","And there her burial remained, at what is now Anyang.","ANYANG"),
+("tomb2","Unlike many nearby royal tombs, hers had escaped ancient looters.",""),
+("jade","The excavation uncovered hundreds of jade objects.","755 JADE OBJECTS"),
+("phoenix","Some were already ancient when Fu Hao was alive.",""),
+("you","Alongside them were hundreds of bronze objects.","468 BRONZE OBJECTS"),
+("axe","Including great axes, symbols of military authority.",""),
+("owl2","And inscriptions on bronze vessels gave archaeologists her name.",""),
+("bone","The woman in the ancient records was no longer just a name.",""),
+("statue","We will never know exactly what Fu Hao looked like.",""),
+("owl","But her own civilisation left us the evidence of who she was.",""),
+]
+ASSETS={
+"axe":("Fuhao Bronze Yue, Replica (10197312056).jpg","Bronze axe • museum replica"),
+"axes":("Shang Bronze Yue Axes, Copies of Yue from Fu Hao Tomb (45912978111).jpg","Bronze axes • museum replicas"),
+"tomb":("Fu Hao Tomb, c. 1200 BC, Reign of King Wu Ding, Shang Dynasty (10197734303).jpg","Reconstructed burial chamber"),
+"tomb2":("Fu Hao Tomb, c. 1200 BC, Reign of King Wu Ding, Shang Dynasty (10197735753).jpg","Reconstructed burial chamber"),
+"statue":("Fu Hao Tomb and Statue, c. 1200 BC, Reign of King Wu Ding, Shang Dynasty (10197641944).jpg","Modern statue • not a contemporary portrait"),
+"owl":("Shang Bronze Owl Zun, Fuhao Tomb.jpg","Bronze owl vessel • Fu Hao's tomb"),
+"owl2":("Shang bronze owl zun (9849043033).jpg","Bronze owl vessel • Fu Hao's tomb"),
+"bone":("Ancient Chinese Writing on Ox Scapula, Shang Dynasty Oracle Bone, Yinxu.jpg","Shang oracle bone • contextual example"),
+"bone2":("Ancient Chinese Writing on Tortoise Plastron, Shang Dynasty Oracle Bone.jpg","Shang oracle bone • contextual example"),
+"bone3":("Shang Ox Bone Oracle Bones.jpg","Shang oracle bones • contextual example"),
+"jade":("Jade animal 2 from Fu Hao tomb.jpg","Jade animal • Fu Hao's tomb"),
+"phoenix":("Shang Jade Phoenix, Fu Hao Tomb, c. 1200 BC.jpg","Jade phoenix • Fu Hao's tomb"),
+"you":("Shang Bronze You, Tomb of Fuhao.jpg","Bronze vessel • Fu Hao's tomb"),
+"gong":("Shang Bronze Gong, Fuhao Tomb.jpg","Bronze vessel • Fu Hao's tomb"),
+}
+MAPURL="https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson"
+def font(size,bold=False):
+    return ImageFont.truetype(BOLD if bold else FONT,size)
+
+def locator_map():
+    data=get(MAPURL).json()
+    im=Image.new("RGB",(W,H),(19,30,35)); d=ImageDraw.Draw(im)
+    # Modern geographic locator, not an asserted Shang boundary.
+    def project(pt):
+        lon,lat=pt[:2]; return ((lon-75)*21+8,(55-lat)*27+320)
+    for f in data["features"]:
+        geom=f["geometry"]; p=f["properties"]
+        polys=[geom["coordinates"]] if geom["type"]=="Polygon" else geom["coordinates"] if geom["type"]=="MultiPolygon" else []
+        for poly in polys:
+            if not poly: continue
+            ring=poly[0]
+            if max(x[0] for x in ring)<68 or min(x[0] for x in ring)>135 or max(x[1] for x in ring)<10 or min(x[1] for x in ring)>61: continue
+            col=(126,108,76) if p.get("ADMIN")=="China" else (66,70,62)
+            d.polygon([project(q) for q in ring],fill=col,outline=(109,111,95),width=2)
+    x,y=project((114.316,36.121))
+    d.ellipse((x-25,y-25,x+25,y+25),outline=(250,220,148),width=4)
+    d.ellipse((x-10,y-10,x+10,y+10),fill=(255,223,143))
+    d.line((x,y,x-90,y-110),fill=(250,220,148),width=3)
+    d.text((x-250,y-165),"ANYANG",font=font(45,True),fill=(255,238,195),stroke_width=2,stroke_fill=(20,26,29))
+    d.text((64,250),"EAST ASIA",font=font(42,True),fill=(237,221,191))
+    d.text((64,310),"Modern geography • ancient site",font=font(30),fill=(212,211,195))
+    p=TMP/"locator.jpg"; im.save(p,quality=95)
+    return p,{"author":"Natural Earth","license":"Public domain","source":MAPURL,"changes":"Original geographic locator graphic; modern boundaries; no ancient borders claimed."}
+
+def plate(src,i,key):
+    with Image.open(src) as raw:
+        im=ImageOps.exif_transpose(raw).convert("RGB")
+    if key=="map": bg=im.resize((W,H))
+    else:
+        bg=ImageOps.fit(im,(W,H),method=Image.Resampling.LANCZOS).filter(ImageFilter.GaussianBlur(42))
+        bg=ImageEnhance.Brightness(bg).enhance(.46)
+        # A sharp, uncropped photograph occupies most of the usable frame.
+        # On alternating detail cuts use a larger central crop, explicitly labelled.
+        if i in (1,5,9,13,19,21):
+            sharp=ImageOps.fit(im,(W,1320),method=Image.Resampling.LANCZOS,centering=(.5,.48))
+        else:
+            sharp=ImageOps.contain(im,(W,1330),Image.Resampling.LANCZOS)
+        xx=(W-sharp.width)//2; yy=230+(1330-sharp.height)//2
+        mask=Image.new("L",sharp.size,255)
+        # Feather the photograph into its own blurred surround, not an invented scene.
+        if sharp.width>60 and sharp.height>60:
+            dd=ImageDraw.Draw(mask); dd.rectangle((0,0,sharp.width-1,sharp.height-1),outline=0,width=8); mask=mask.filter(ImageFilter.GaussianBlur(8))
+        bg.paste(sharp,(xx,yy),mask)
+    p=TMP/f"v3plate{i}.jpg"; bg.save(p,quality=95); return p
+
+def overlay(i,caption,credit,callout):
+    im=Image.new("RGBA",(W,H)); d=ImageDraw.Draw(im)
+    # Soft vignettes keep the image visible, unlike the V2 panels.
+    for y in range(0,280):
+        d.line((0,y,W,y),fill=(8,10,11,int(155*(1-y/280)**2)))
+    for y in range(1130,H):
+        d.line((0,y,W,y),fill=(8,10,11,int(210*((y-1130)/(H-1130))**1.1)))
+    d.text((65,100),"UNDER HEAVEN",font=font(30,True),fill=(241,216,166),stroke_width=1,stroke_fill=(13,13,13))
+    d.text((65,145),"SHANG DYNASTY",font=font(25),fill=(240,240,230),stroke_width=1,stroke_fill=(13,13,13))
+    if callout:
+        f=font(80 if len(callout)<13 else 56,True)
+        for j,line in enumerate(wrap(d,callout,f,830)):
+            d.text((65,222+j*85),line,font=f,fill=(255,222,150),stroke_width=3,stroke_fill=(20,20,17))
+    for j,line in enumerate(wrap(d,caption,font(28),850)):
+        d.text((65,1080+j*34),line,font=font(28),fill=(245,239,224),stroke_width=2,stroke_fill=(16,17,16))
+    author=credit.get("author","")
+    if "Gary Todd" in author: author="Gary Todd"
+    attribution=author+" • "+credit["license"]+(" • Wikimedia Commons" if caption!="Modern geographic locator" else "")
+    for j,line in enumerate(wrap(d,attribution,font(21),850)[:2]):
+        d.text((65,1540+j*25),line,font=font(21),fill=(236,228,211),stroke_width=1,stroke_fill=(10,10,10))
+    p=TMP/f"v3overlay{i}.png"; im.save(p); return p
+
+def ass_time(t):
+    cs=max(0,round(t*100)); h,cs=divmod(cs,360000); m,cs=divmod(cs,6000); s,cs=divmod(cs,100)
+    return f"{h}:{m:02}:{s:02}.{cs:02}"
+def norm(t): return re.sub(r"[^a-z0-9]","",t.lower())
+def captions_for(text, spoken, result, start, duration):
+    # The speech-only spelling substitutions keep the same word count.
+    words=text.split(); spoken_words=spoken.split()
+    tokens=[t for t in (getattr(result,"tokens",None) or []) if norm(getattr(t,"text","")) and getattr(t,"start_ts",None) is not None and getattr(t,"end_ts",None) is not None] if result is not None else []
+    # Match spoken words to timed model tokens, retaining original names onscreen.
+    match=SequenceMatcher(None,[norm(w) for w in spoken_words],[norm(t.text) for t in tokens],autojunk=False)
+    times={}
+    for a,b,n in match.get_matching_blocks():
+        for j in range(n): times[a+j]=(float(tokens[b+j].start_ts),float(tokens[b+j].end_ts))
+    measured=len(times)>=.85*len(words) and len(words)==len(spoken_words)
+    lines=[]; n=len(words)
+    for j in range(0,n,5):
+        end=min(n,j+5)
+        a=times.get(j,(duration*j/n,0))[0] if measured else duration*j/n
+        b=times.get(end-1,(0,duration*end/n))[1] if measured else duration*end/n
+        # hold to the start of the next phrase rather than flashing gaps
+        if measured and end<n: b=times.get(end,(b,b))[0]
+        if end==n: b=duration
+        a=0 if j==0 else min(duration,a); b=max(a+.06,min(duration,b))
+        phrase=" ".join(words[j:end])
+        lines.append(f"Dialogue: 0,{ass_time(start+a)},{ass_time(start+b)},Caption,,0,0,0,,{phrase}")
+    return lines,measured
+
+def score(duration,voice):
+    sr=24000; n=len(voice); t=np.arange(n)/sr
+    music=np.zeros(n,dtype=np.float32)
+    # Original low, slow harmonic bed. No external recording or music licence.
+    chords=[(55,82.4069,130.8128),(49,73.4162,116.5409),(55,82.4069,110),(43.6535,65.4064,130.8128)]
+    for j,begin in enumerate(np.arange(0,duration,8)):
+        a=int(begin*sr); b=min(n,int((begin+11)*sr))
+        if b<=a: continue
+        tt=np.arange(b-a)/sr; env=np.minimum(1,tt/2)*np.minimum(1,(len(tt)/sr-tt)/2.5)
+        chord=chords[j%len(chords)]
+        pad=sum((np.sin(2*np.pi*f*tt)+.22*np.sin(2*np.pi*(2*f+.17)*tt))* (.85+.15*np.sin(2*np.pi*.17*tt+j)) for f in chord)/4
+        music[a:b]+=pad*env*.026
+    for begin in (0.03,10,30,48):
+        a=int(begin*sr); b=min(n,a+int(sr*1.3))
+        if b<=a: continue
+        tt=np.arange(b-a)/sr
+        music[a:b]+=.025*np.sin(2*np.pi*(65*tt+14*(1-np.exp(-4*tt))))*np.exp(-tt*4)*np.minimum(1,tt*80)
+    fade=np.minimum(1,t/0.12)*np.minimum(1,np.maximum(0,(n/sr-t)/1.4))
+    rms=np.sqrt(np.mean(voice**2)+1e-9)
+    voice=voice*min(2.5,.14/rms)
+    combined=voice+music*fade
+    peak=np.max(np.abs(combined))
+    if peak>.94: combined*=.94/peak
+    return combined.astype(np.float32)
+
+def main_v3():
+    pipeline=KPipeline(lang_code="b",device="cpu")
+    cache={}; credits=[]; segments=[]; audio_parts=[]; events=[]; measured_count=0; timeline=0
+    for i,(key,narration,callout) in enumerate(V3):
+        print(f"V3 shot {i+1}/{len(V3)}: {key}",flush=True)
+        if key not in cache:
+            if key=="map":
+                try:
+                    src,credit=locator_map(); caption="Modern geographic locator"
+                except Exception as exc:
+                    print("Map unavailable; substituting site photograph:",exc,flush=True)
+                    src,credit=acquire(ASSETS["tomb"][0],i); caption=ASSETS["tomb"][1]
+                    cache[key]=(src,credit,caption,"tomb")
+            else:
+                name,caption=ASSETS[key]; src,credit=acquire(name,i)
+            if key not in cache: cache[key]=(src,credit,caption,key)
+            credits.append(credit)
+        src,credit,caption,visualkey=cache[key]
+        spoken=narration.replace("Fu Hao","Foo How").replace("Wu Ding","Woo Ding").replace("Anyang","An Yang")
+        results=[r for r in pipeline(spoken,voice=VOICE,speed=1.02) if r.audio is not None]
+        if not results: raise RuntimeError("No neural audio")
+        voice=np.concatenate([np.asarray(r.audio) for r in results]).astype(np.float32)
+        lead=0.03 if i else .02; tail=.15 if i not in (3,10,15,23) else .30
+        audio=np.concatenate([np.zeros(round(24000*lead)),voice,np.zeros(round(24000*tail))]).astype(np.float32)
+        frames=math.ceil(len(audio)/800); audio=np.pad(audio,(0,frames*800-len(audio)))
+        duration=frames/30; audio_parts.append(audio)
+        cues,measured=captions_for(narration,spoken,results[0] if len(results)==1 else None,timeline+lead,len(voice)/24000)
+        events.extend(cues); measured_count+=int(measured); timeline+=duration
+        pic=plate(src,i,visualkey); ov=overlay(i,caption,credit,callout)
+        dest=TMP/f"v3shot{i:02}.mp4"
+        zoom="1.015+0.0006*on" if i%3!=1 else "1.12-0.0005*on"
+        z=f"max(1.01,min(1.16,{zoom}))"
+        vf=f"[0:v]scale=2160:3840,zoompan=z='{z}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1080x1920:fps=30[bg];[bg][1:v]overlay=0:0,format=yuv420p[v]"
+        run("ffmpeg","-hide_banner","-loglevel","error","-y","-filter_complex_threads","2","-loop","1","-framerate","30","-i",pic,"-loop","1","-framerate","30","-i",ov,"-filter_complex",vf,"-map","[v]","-frames:v",frames,"-an","-c:v","libx264","-preset","ultrafast","-crf","18","-threads","3",dest)
+        segments.append(dest)
+    listing=TMP/"v3concat.txt"; listing.write_text("\n".join(f"file '{p.name}'" for p in segments)+"\n")
+    rough=TMP/"v3silent.mp4"
+    run("ffmpeg","-hide_banner","-loglevel","error","-y","-f","concat","-safe","0","-i",listing,"-c","copy",rough)
+    ass=TMP/"captions.ass"
+    ass.write_text("""[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+[V4+ Styles]
+Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding
+Style: Caption,DejaVu Sans,65,&H00FFFFFF,&H000000FF,&H00101010,&H80000000,-1,0,0,0,100,100,0,0,1,5,2,2,65,150,450,1
+[Events]
+Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
+"""+ "\n".join(events)+"\n")
+    voice=np.concatenate(audio_parts); wav=TMP/"v3mix.wav"; sf.write(wav,score(timeline,voice),24000)
+    video=OUT/"Fu_Hao_V3.mp4"
+    run("ffmpeg","-hide_banner","-loglevel","error","-y","-i",rough,"-i",wav,"-vf",f"ass={ass}","-c:v","libx264","-preset","veryfast","-crf","20","-threads","4","-c:a","aac","-b:a","160k","-ar","48000","-movflags","+faststart","-shortest",video)
+    (OUT/"credits.json").write_text(json.dumps({"sources":SOURCES,"photos":credits,"narration":"Kokoro "+VOICE,"music":"Original procedurally composed harmonic bed","visuals":"Photographs of real objects and clearly labelled replicas, plus an original geographic locator if available; no AI-generated imagery.","duration_seconds":timeline,"shots":len(V3),"model_timed_caption_shots":measured_count,"estimated_caption_shots":len(V3)-measured_count},indent=2,ensure_ascii=False))
+    (OUT/"script.txt").write_text("\n".join(s[1] for s in V3))
+    run("ffmpeg","-hide_banner","-loglevel","error","-y","-ss","1","-i",video,"-frames:v","1","-vf","scale=540:960",OUT/"preview.jpg")
+    run("ffprobe","-v","error","-show_entries","format=duration,size:stream=codec_name,width,height","-of","json",video)
+if __name__=="__main__": main_v3()
