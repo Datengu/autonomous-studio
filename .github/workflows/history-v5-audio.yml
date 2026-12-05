@@ -1,0 +1,73 @@
+name: Fu Hao V5 narration
+on:
+  push:
+    branches: [history-v5-audio]
+    paths: ['.github/workflows/history-v5-audio.yml']
+permissions:
+  contents: read
+jobs:
+  audio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update -qq && sudo apt-get install -y espeak-ng libsndfile1 ffmpeg
+      - run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "kokoro==0.9.4" "misaki[en]" soundfile numpy requests
+      - name: Generate narration and music
+        env:
+          OMP_NUM_THREADS: '2'
+        run: |
+          mkdir -p audio
+          python - <<'PY'
+          import numpy as np, soundfile as sf, json, requests, subprocess
+          from pathlib import Path
+          from kokoro import KPipeline
+          lines=[
+            "Three thousand years ago, a Chinese king had a wife who commanded armies.",
+            "Her name was Fu Hao.",
+            "And she wasn't just accompanying her husband into battle. She commanded troops of her own.",
+            "For one campaign, ancient inscriptions describe three thousand of her troops, alongside another ten thousand.",
+            "But being a military commander was only one of her responsibilities.",
+            "Fu Hao also performed religious ceremonies, making offerings to the ancestors of the Shang dynasty.",
+            "And here's something remarkable.",
+            "The same records that tell us about her armies even mention her suffering from a toothache.",
+            "When Fu Hao died, the royal court continued making offerings to her spirit.",
+            "Her tomb lay undisturbed for more than three thousand years.",
+            "Then, in 1976, archaeologists opened it.",
+            "Inside, they found hundreds of jade objects, bronze vessels and around a hundred and thirty weapons.",
+            "Her name was inscribed on the bronzes.",
+            "Long before China had its first emperor, it already had a woman commanding armies."
+          ]
+          p=KPipeline(lang_code='b',device='cpu')
+          meta=[]
+          for i,line in enumerate(lines):
+            spoken=line.replace('Fu Hao','Foo How').replace('1976','nineteen seventy-six')
+            results=[r for r in p(spoken,voice='bm_george',speed=1.04) if r.audio is not None]
+            a=np.concatenate([np.asarray(r.audio) for r in results]); sf.write(f'audio/{i:02}.wav',a,24000)
+            tokens=[{'text':str(t.text),'start':float(t.start_ts),'end':float(t.end_ts)} for r in results for t in (getattr(r,'tokens',None) or []) if getattr(t,'start_ts',None) is not None and getattr(t,'end_ts',None) is not None]
+            meta.append({'text':line,'spoken':spoken,'seconds':len(a)/24000,'tokens':tokens})
+          Path('audio/timings.json').write_text(json.dumps(meta))
+          # Reuse public-domain guqin recordings from V4; verify licence before inclusion.
+          s=requests.Session();s.headers['User-Agent']='UnderHeavenHistoryPrototype/1.0 (https://github.com/Datengu/autonomous-studio)'
+          credits=[]
+          for j,name in enumerate(['Fanyin.ogg','Qiliang diao.ogg','Zheng diao.ogg']):
+            try:
+              data=s.get('https://commons.wikimedia.org/w/api.php',params={'action':'query','titles':'File:'+name,'prop':'imageinfo','iiprop':'url|extmetadata','format':'json'},timeout=20).json()
+              info=next(iter(data['query']['pages'].values()))['imageinfo'][0]; m=info['extmetadata']
+              lic=m['LicenseShortName']['value']
+              if lic not in ['Public domain','PDM','CC0','CC0 1.0']: continue
+              r=s.get(info['url'],timeout=30);r.raise_for_status();Path('temp.ogg').write_bytes(r.content)
+              subprocess.run(['ffmpeg','-y','-loglevel','error','-i','temp.ogg','-ac','1','-ar','24000',f'audio/guqin{j}.wav'],check=True)
+              credits.append({'title':name,'source':info['descriptionurl'],'license':lic,'author':m.get('Artist',{}).get('value','')})
+            except Exception as e: print('Music sample unavailable:',e)
+          Path('audio/music_credits.json').write_text(json.dumps(credits))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fuhao-v5-audio
+          path: audio/
+          retention-days: 7
